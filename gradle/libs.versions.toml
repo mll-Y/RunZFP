@@ -1,4 +1,4 @@
-# Every version number in the project is kept here. Why each one was picked: README.md, "Versions".
+# Every version number in the project is kept here. Why each one was picked: docs/decisions.md.
 
 [versions]
 # Android Gradle plugin (AGP). IntelliJ IDEA 2026.3's Android plugin is based on
@@ -18,7 +18,7 @@ junit = "4.13.2"
 compileSdk = "36"
 targetSdk = "36"
 # Oldest Android version the app runs on: Android 8.0 (API 26), about 99% of active Android phones
-# (Google, Oct 2026). Below 26 needs extra code for java.time and notification channels. Why: README, "Versions".
+# (Google, Oct 2026). Below 26 needs extra code for java.time and notification channels. Why: docs/decisions.md.
 minSdk = "26"
 java = "17"
 

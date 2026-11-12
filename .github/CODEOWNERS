@@ -12,19 +12,21 @@
 /gradlew.bat            @Rqibr
 /gradle/                @Rqibr
 /.github/               @Rqibr
+/docs/decisions.md      @Rqibr
 
 # Modules
 /app/                   @Rqibr
 /core/                  @Rqibr
-/location/gpx/          @USERNAME-Anatoli
-/location/gps/          @USERNAME-Anatoli
+/location/              @USERNAME-Anatoli
 /chase/                 @USERNAME-Denzel
 /ui/                    @USERNAME-Berk
 /data/                  @USERNAME-Divs
-/data/src/test/kotlin/com/runz/data/privacy/    @USERNAME-Ellia
 
 # Each interface in core/ is agreed with the owner who implements it.
 # GitHub asks both people but counts one approval as enough, so wait for both (CONTRIBUTING.md, rule 4).
-/core/src/main/kotlin/com/runz/core/Location.kt    @Rqibr @USERNAME-Anatoli
-/core/src/main/kotlin/com/runz/core/Chase.kt       @Rqibr @USERNAME-Denzel
-/core/src/main/kotlin/com/runz/core/Run.kt         @Rqibr @USERNAME-Divs
+/core/src/main/kotlin/com/runz/core/LocationSource.kt    @Rqibr @USERNAME-Anatoli
+/core/src/main/kotlin/com/runz/core/ChaseEngine.kt       @Rqibr @USERNAME-Denzel
+/core/src/main/kotlin/com/runz/core/RunRepository.kt     @Rqibr @USERNAME-Divs
+
+# Privacy and security tests, in any module's "privacy" folder (data now, app later).
+**/privacy/             @USERNAME-Ellia
