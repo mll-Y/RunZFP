@@ -6,7 +6,7 @@ This is the **skeleton** from the Sprint 1 card "Make the app skeleton" (9 to 15
 
 ## Build
 
-You need Java 17 or newer (Rafiq's Mac has Java 21) and the Android SDK with Android 36 (`platforms;android-36`). Gradle, the build tool, comes with the project: the `gradlew` script downloads the right version the first time.
+You need Java 17 or newer and the Android SDK with Android 36 (`platforms;android-36`). Gradle, the build tool, comes with the project: the `gradlew` script downloads the right version the first time.
 
 Run these from the top folder of the repository, where `gradlew` is (on Windows, use `gradlew.bat`):
 
