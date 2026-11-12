@@ -1,0 +1,11 @@
+# Build output and caches
+build/
+.gradle/
+.kotlin/
+# Machine-specific: IntelliJ writes the Android SDK path here
+local.properties
+# IDE files
+.idea/
+*.iml
+.DS_Store
+captures/

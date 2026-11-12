@@ -1,0 +1,30 @@
+# Who reviews what. When a pull request changes a file, GitHub asks that file's owner to review.
+# Taken from README.md, "Who owns which folder".
+# When more than one line matches a file, the last matching line wins.
+# Replace each @USERNAME-Name with that person's GitHub username.
+
+# Build files and the GitHub setup. Raf coordinates the builds (README.md).
+# Only Raf changes the versions in gradle/libs.versions.toml (CONTRIBUTING.md, rule 10).
+/build.gradle.kts       @Rqibr
+/settings.gradle.kts    @Rqibr
+/gradle.properties      @Rqibr
+/gradlew                @Rqibr
+/gradlew.bat            @Rqibr
+/gradle/                @Rqibr
+/.github/               @Rqibr
+
+# Modules
+/app/                   @Rqibr
+/core/                  @Rqibr
+/location/gpx/          @USERNAME-Anatoli
+/location/gps/          @USERNAME-Anatoli
+/chase/                 @USERNAME-Denzel
+/ui/                    @USERNAME-Berk
+/data/                  @USERNAME-Divs
+/data/src/test/kotlin/com/runz/data/privacy/    @USERNAME-Ellia
+
+# Each interface in core/ is agreed with the owner who implements it.
+# GitHub asks both people but counts one approval as enough, so wait for both (CONTRIBUTING.md, rule 4).
+/core/src/main/kotlin/com/runz/core/Location.kt    @Rqibr @USERNAME-Anatoli
+/core/src/main/kotlin/com/runz/core/Chase.kt       @Rqibr @USERNAME-Denzel
+/core/src/main/kotlin/com/runz/core/Run.kt         @Rqibr @USERNAME-Divs

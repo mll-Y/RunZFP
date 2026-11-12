@@ -1,0 +1,69 @@
+package com.runz
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.runz.core.RunState
+import com.runz.run.RunViewModel
+import com.runz.ui.HomeScreen
+import com.runz.ui.RunScreen
+import com.runz.ui.SettingsScreen
+import com.runz.ui.SummaryScreen
+
+/** The screens of the app. */
+enum class Screen { Home, Settings, Run, Summary }
+
+/**
+ * Navigation: the screen follows the run state. Idle shows Home (or Settings), Running and Paused show Run,
+ * Finished shows Summary. So Start, Pause, Resume and Stop move between screens by changing the run state.
+ */
+fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
+    RunState.Idle -> if (settingsOpen) Screen.Settings else Screen.Home
+    RunState.Running, RunState.Paused -> Screen.Run
+    RunState.Finished -> Screen.Summary
+}
+
+@Composable
+fun RunZApp(viewModel: RunViewModel = viewModel()) {
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val screen = screenFor(snapshot.state, settingsOpen)
+
+    BackHandler(enabled = screen == Screen.Settings) { settingsOpen = false }
+
+    Surface(Modifier.fillMaxSize()) {
+        val modifier = Modifier.safeDrawingPadding()
+        when (screen) {
+            Screen.Home -> HomeScreen(
+                onStart = viewModel::start,
+                onOpenSettings = { settingsOpen = true },
+                modifier = modifier,
+            )
+            Screen.Settings -> SettingsScreen(onBack = { settingsOpen = false }, modifier = modifier)
+            Screen.Run -> RunScreen(
+                state = snapshot.state,
+                runner = snapshot.runner,
+                chase = snapshot.chase,
+                distanceM = snapshot.distanceM,
+                elapsedS = snapshot.activeMs / 1000,
+                gpsLost = snapshot.gpsLost,
+                onPause = viewModel::pause,
+                onResume = viewModel::resume,
+                onStop = viewModel::stop,
+                modifier = modifier,
+            )
+            Screen.Summary -> snapshot.summary?.let {
+                SummaryScreen(summary = it, onDone = viewModel::reset, modifier = modifier)
+            }
+        }
+    }
+}
