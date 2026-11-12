@@ -46,10 +46,10 @@ For `core/`, each interface also goes to the owner who implements it:
 
 | File in `core/` | Interface | Reviewed by |
 |---|---|---|
-| `Location.kt` | `LocationSource` | Raf and Anatoli |
-| `Chase.kt` | `ChaseEngine` | Raf and Denzel |
-| `Run.kt` | `RunRepository` | Raf and Divs |
-| `Geo.kt` | none | Raf |
+| `LocationSource.kt` | `LocationSource` | Raf and Anatoli |
+| `ChaseEngine.kt` | `ChaseEngine` | Raf and Denzel |
+| `RunRepository.kt` | `RunRepository` | Raf and Divs |
+| `RunState.kt`, `Geo.kt` | none | Raf |
 
 GitHub asks both people, but it counts one approval as enough. Wait for both before you merge.
 
