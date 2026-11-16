@@ -1,20 +1,20 @@
 'use strict';
 const SAFE = {
-  RUN_MAX_KMH: 22,          // FR-21: faster than this for PAUSE_DEBOUNCE_S = bike/car -> pause
-  RESUME_BELOW_KMH: 18,     // hysteresis so it doesn't flicker around the limit
+  RUN_MAX_KMH: 22,          
+  RESUME_BELOW_KMH: 18,    
   PAUSE_DEBOUNCE_S: 5,
-  ZOMBIE_ABS_MAX_KMH: 16,   // no zombie ever exceeds this, whatever the difficulty
-  MIN_SPAWN_DIST_M: 80,     // never spawn on top of the runner
+  ZOMBIE_ABS_MAX_KMH: 16,  
+  MIN_SPAWN_DIST_M: 80,     
   MAX_SPAWN_DIST_M: 200,
-  STOPPED_BELOW_KMH: 1.5,   // runner waiting at a traffic light etc.
+  STOPPED_BELOW_KMH: 1.5,  
   STOPPED_AFTER_S: 5,
-  HOLD_DIST_M: 35,          // while the runner stands still zombies stop this far away
-  MAX_GPS_ACCURACY_M: 40,   // worse fix -> freeze everything (no unfair catches)
-  CATCH_MIN_M: 20,          // NFR-09: catch zone = 2.5 x GPS accuracy, between 20 and 35 m
+  HOLD_DIST_M: 35,          
+  MAX_GPS_ACCURACY_M: 40,  
+  CATCH_MIN_M: 20,          
   CATCH_MAX_M: 35,
   CATCH_ACCURACY_FACTOR: 2.5,
-  CATCH_CONFIRM_UPDATES: 2, // inside the zone on 2 consecutive fixes (ignores single GPS jumps)
-  GRACE_S: 20,              // FR-07: after a catch, zombies back off this long
+  CATCH_CONFIRM_UPDATES: 2, 
+  GRACE_S: 20,             
   RETREAT_DIST_M: 80,
   LIVES: 3,                 
 };
