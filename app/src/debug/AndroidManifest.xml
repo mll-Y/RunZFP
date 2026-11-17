@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. Nothing here is in the real app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The map with a fake run, for checking the map on the emulator (MapPreviewActivity.kt, map/README.md). -->
+        <activity
+            android:name=".MapPreviewActivity"
+            android:exported="true" />
+    </application>
+</manifest>

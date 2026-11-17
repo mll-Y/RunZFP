@@ -1,6 +1,6 @@
 # Decisions
 
-Why the app's versions, its oldest Android version and its package name are what they are, where a run lives, why there are no backups, and the run's own rules.
+Why the app's versions, its oldest Android version and its package name are what they are, where a run lives, why there are no backups, the run's own rules, and the map.
 
 ## Versions
 
@@ -13,6 +13,7 @@ Every version number is in `gradle/libs.versions.toml`, except Gradle's own, whi
 | Gradle | 9.5.1 | AGP 9.3 needs Gradle 9.5.0 or newer. Kotlin 2.4.21 fully supports Gradle up to 9.7.0 |
 | compileSdk and targetSdk | 36 | Android 36 is installed on Rafiq's Mac |
 | minSdk (oldest Android version the app runs on) | 26 (Android 8.0) | About 99% of active Android phones, and the lowest version that needs no extra code. See "The oldest Android version" below |
+| MapLibre (`android-sdk-opengl`) | 13.7.1 | The newest stable version (15 Oct 2026; the "globe" builds are previews). It needs compileSdk 34 and Android 6 (API 23) or newer, so it fits compileSdk 36 and minSdk 26. See "The map" below |
 | Java | 17 | The oldest Java that AGP 9.3 accepts, so any newer Java can build it |
 | Compose BOM, core-ktx, lifecycle | 2026.06.01, 1.18.0, 2.10.0 | The newest versions that still build against Android 36. Compose 1.12, core 1.19 and lifecycle 2.11 need Android 37, so don't upgrade them without also moving to compileSdk 37 |
 
@@ -84,3 +85,18 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 | The runner is faster than running speed, for example on a bike | Denzel: the chase freezes above 22 km/h and goes on below 18 km/h (FR-21) | Doesn't count time or distance while frozen, the same as a pause (Rafiq) |
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
+
+## The map
+
+Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17 Nov). The code is in `map/`.
+
+| What | Choice | Why |
+|---|---|---|
+| Library | MapLibre, the OpenGL build (`org.maplibre.gl:android-sdk-opengl`) | Open source, with no API key or billing account (Google Maps needs both), and the group chooses who gets the map requests (Ellia's rules). The OpenGL build runs on more phones and on the emulator than the default Vulkan build (`android-sdk`) |
+| Map data | OpenStreetMap | Free, and the same everywhere |
+| Map pictures (tiles) | OpenFreeMap's "liberty" style, for now | A placeholder until the group picks the host. Whoever serves the tiles sees the phone's IP address and the area on screen, so the consent text must name them (Ellia). Changing the host is one line: `MapStyle.TILES` in `map/.../RunMap.kt` |
+| Credit | MapLibre's own credit button | OpenStreetMap's licence requires "© OpenStreetMap contributors" on the map |
+| Permissions | `INTERNET` and `ACCESS_NETWORK_STATE`, which MapLibre adds | `ACCESS_WIFI_STATE`, which MapLibre also asks for, is removed in the app's manifest: MapLibre's code doesn't use it (checked 17 Nov 2026). Its code has no telemetry either |
+| The route | In memory only (`RunSnapshot.route`) | Shown on the map and on the summary, gone at Reset, never saved (Rafiq, 16 Nov 2026; Ellia's rules, 17 Nov 2026) |
+
+The cost: MapLibre's drawing code adds about 13 MB per kind of phone processor, and the app carries all four kinds for now.

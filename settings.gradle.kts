@@ -25,6 +25,7 @@ rootProject.name = "RunZ"
 
 include(":app")          // Raf: navigation, wiring, the run state machine, RunService
 include(":core")         // shared data types and interfaces (plain Kotlin)
+include(":map")          // Raf: the map during and after a run (MapLibre, OpenStreetMap data)
 include(":location:gpx") // Anatoli: GPX route reader and playback fake (plain Kotlin)
 include(":location:gps") // Anatoli: the real GPS LocationSource (Android)
 include(":chase")        // Denzel: the chase (plain Kotlin)

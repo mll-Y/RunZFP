@@ -56,6 +56,25 @@ class RunControllerTest {
     }
 
     @Test
+    fun theRouteIsKeptInMemoryForTheMapAndIsGoneAtReset() = runTest {
+        val repository = InMemoryRunRepository()
+        val run = controller(backgroundScope, repository)
+
+        run.start()
+        advanceTimeBy(10_500) // fixes at 0 to 10 s
+        assertEquals(route.take(11), run.snapshot.value.route)
+        run.pause()
+        advanceTimeBy(5_000) // fixes while paused aren't part of the route
+        assertEquals(11, run.snapshot.value.route.size)
+
+        run.stop()
+        runCurrent()
+        assertEquals(11, run.snapshot.value.route.size) // still there for the summary map
+        assertTrue(run.reset())
+        assertTrue(run.snapshot.value.route.isEmpty()) // gone: it was never saved anywhere
+    }
+
+    @Test
     fun timeAndDistanceWhilePausedAreNotCounted() = runTest {
         val repository = InMemoryRunRepository()
         val run = controller(backgroundScope, repository)
