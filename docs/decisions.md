@@ -100,3 +100,16 @@ Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17
 | The route | In memory only (`RunSnapshot.route`) | Shown on the map and on the summary, gone at Reset, never saved (Rafiq, 16 Nov 2026; Ellia's rules, 17 Nov 2026) |
 
 The cost: MapLibre's drawing code adds about 13 MB per kind of phone processor, and the app carries all four kinds for now.
+
+## The leaderboard
+
+Decided by Rafiq on 17 Nov 2026, before the server has an endpoint for it (FR-15). The app's side is ready, with a fake in its place.
+
+| What | Choice | Why |
+|---|---|---|
+| Ranked by | One of three scores: time survived, escaped or distance (`Score` in `core/Leaderboard.kt`) | Which score a game mode uses is still open (Denzel's game modes, Divs's server). Every entry carries all three, so a choice there doesn't change the app's code |
+| Opens on | Time survived | Rafiq's guess for endless survival. One line: `FIRST_SCORE` in `app/.../LeaderboardViewModel.kt` |
+| Nickname | Set by the runner. Setting it is how the runner agrees to be on the leaderboard | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname. A runner without a nickname isn't on it |
+| What's on it | Scores only, never a route or a position | Ellia's rules |
+| The order | The server's | The app shows the entries in the order the server gives them |
+| Until the server has it | `FakeLeaderboard` in `app/`, with made-up runners | So Berk's leaderboard screen can be built now. Plugged in through `RunParts`, like the other fakes |

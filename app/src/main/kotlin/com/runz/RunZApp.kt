@@ -20,7 +20,12 @@ import com.runz.ui.RunScreen
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
 
-/** The screens of the app. */
+/**
+ * The screens of the app.
+ *
+ * TODO(Berk): a leaderboard screen. It shows LeaderboardViewModel's state (loading, the list, or couldn't load),
+ *  with a tab for each Score that calls show(score). Then it gets a Screen here, opened from Home.
+ */
 enum class Screen { Home, Settings, Run, Summary }
 
 /**

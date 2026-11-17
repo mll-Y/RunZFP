@@ -3,17 +3,19 @@ package com.runz.run
 import android.content.Context
 import com.runz.chase.SimpleChaseEngine
 import com.runz.core.ChaseEngine
+import com.runz.core.Leaderboard
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
 import com.runz.data.InMemoryRunRepository
+import com.runz.leaderboard.FakeLeaderboard
 import com.runz.location.gpx.GpxPlaybackSource
 import com.runz.location.gpx.SampleRoutes
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * The wiring: which LocationSource, ChaseEngine and RunRepository the app uses.
+ * The wiring: which LocationSource, ChaseEngine, RunRepository and Leaderboard the app uses.
  * When someone's real part is ready, it gets plugged in here. For now these are all fakes,
- * so the app runs without GPS, without a chase design and without a database.
+ * so the app runs without GPS, without a chase design, without a database and without a server.
  */
 object RunParts {
     /**
@@ -33,4 +35,9 @@ object RunParts {
     fun repository(): RunRepository =
         // TODO(Divs): the real storage.
         InMemoryRunRepository()
+
+    /** The leaderboard on the server. */
+    fun leaderboard(): Leaderboard =
+        // TODO(Divs): the real leaderboard from the server, once it has an endpoint for it.
+        FakeLeaderboard()
 }
