@@ -14,7 +14,7 @@ Files in `gps/`:
 | File | What it does |
 |---|---|
 | `GpsLocationSource.kt` | Reads the phone's GPS once a second and sends the cleaned up fixes |
-| `LocationFilter.kt` | Drops bad fixes (worse than 25 m, older than 10 s, or a jump faster than 12 m/s), smooths the position, and sends Lost after 45 s without a good fix and Recovered when it's back. Plain Kotlin, so its tests run on a laptop |
+| `LocationFilter.kt` | Drops bad fixes (worse than 25 m, older than 10 s, or a jump faster than 12 m/s), only trusts a new position once 3 fixes in a row agree (the first fix can be far off), smooths the position, and sends Lost after 45 s without a good fix and Recovered when it's back. Plain Kotlin, so its tests run on a laptop |
 
 Lost pauses the run (`RunController`), so it waits 45 seconds: a short tunnel or underpass doesn't pause anything. All the numbers are first guesses, to be tuned after real runs.
 
