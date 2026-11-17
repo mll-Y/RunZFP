@@ -81,7 +81,7 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 |---|---|---|
 | The chase's timer runs out | Denzel: escaping means surviving until the timer runs out | Ends by itself. The summary says escaped |
 | The last life is gone | Denzel: 3 lives, one less after each catch | Ends by itself (Rafiq). The summary says not escaped |
-| The GPS signal is lost | Anatoli decides when it counts as lost (about 5 minutes without a position) | Pauses by itself, and resumes by itself when the signal is back (Rafiq). A pause the runner chose stays until the runner resumes |
+| The GPS signal is lost | Anatoli: lost after 45 seconds without a good position (`LocationFilter` in `location/gps/`) | Pauses by itself, and resumes by itself when the signal is back (Rafiq). A pause the runner chose stays until the runner resumes |
 | The runner is faster than running speed, for example on a bike | Denzel: the chase freezes above 22 km/h and goes on below 18 km/h (FR-21) | Doesn't count time or distance while frozen, the same as a pause (Rafiq) |
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
