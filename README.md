@@ -83,6 +83,8 @@ Idle ──Start──▶ Running ──Pause──▶ Paused ──Resume──
 Running or Paused ──Stop──▶ Finished ──Reset──▶ Idle
 ```
 
+The run also moves by itself (`RunController`): it pauses when the GPS signal is lost and resumes when it's back, and it finishes when the chase is over (the timer ran out, or the last life is gone).
+
 The screen follows the state. Idle shows Home (or Settings), Running and Paused show Run, and Finished shows Summary.
 
 ## Play a GPX route

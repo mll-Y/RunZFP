@@ -1,6 +1,6 @@
 # Decisions
 
-Why the app's versions, its oldest Android version and its package name are what they are, where a run lives, and why there are no backups.
+Why the app's versions, its oldest Android version and its package name are what they are, where a run lives, why there are no backups, and the run's own rules.
 
 ## Versions
 
@@ -71,3 +71,16 @@ By default, Android backs up an app's data to the user's Google Drive and copies
 The transfer to an iPhone (from Android 16 QPR2) only happens when an app names its iPhone app in these rules, so there is nothing to exclude for it.
 
 The cost: a runner's run history doesn't move to a new phone.
+
+## The run's own rules
+
+Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel) and the GPS (Anatoli). The chase and the GPS decide what happens, and the run reacts in `app/.../run/RunController.kt`.
+
+| What happens | Whose rule | What the run does |
+|---|---|---|
+| The chase's timer runs out | Denzel: escaping means surviving until the timer runs out | Ends by itself. The summary says escaped |
+| The last life is gone | Denzel: 3 lives, one less after each catch | Ends by itself (Rafiq). The summary says not escaped |
+| The GPS signal is lost | Anatoli decides when it counts as lost (about 5 minutes without a position) | Pauses by itself, and resumes by itself when the signal is back (Rafiq). A pause the runner chose stays until the runner resumes |
+| The runner is faster than running speed, for example on a bike | Denzel: the chase freezes above 22 km/h and goes on below 18 km/h (FR-21) | Doesn't count time or distance while frozen, the same as a pause (Rafiq) |
+
+The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?

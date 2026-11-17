@@ -5,7 +5,7 @@ The shared types and interfaces. An interface says what a part must be able to d
 | File | What's in it | Implemented by |
 |---|---|---|
 | [`LocationSource.kt`](src/main/kotlin/com/runz/core/LocationSource.kt) | `LocationSource`, `Fix` (one GPS position) and `LocationEvent` (a new fix, or the signal was lost or came back) | Anatoli, in [`location/`](../location/) |
-| [`ChaseEngine.kt`](src/main/kotlin/com/runz/core/ChaseEngine.kt) | `ChaseEngine`, `Zombie`, `ChaseState` and `Difficulty` | Denzel, in [`chase/`](../chase/) |
+| [`ChaseEngine.kt`](src/main/kotlin/com/runz/core/ChaseEngine.kt) | `ChaseEngine`, `Zombie`, `ChaseState` (with the lives left, whether the chase is frozen, and how it ended: `ChaseOutcome`) and `Difficulty` | Denzel, in [`chase/`](../chase/) |
 | [`RunRepository.kt`](src/main/kotlin/com/runz/core/RunRepository.kt) | `RunRepository` and `RunSummary` (what is kept after a run, with no route in it) | Divs, in [`data/`](../data/) |
 | [`RunState.kt`](src/main/kotlin/com/runz/core/RunState.kt) | `RunState`: Idle, Running, Paused, Finished | Used by the run state machine in [`app/`](../app/) |
 | [`Geo.kt`](src/main/kotlin/com/runz/core/Geo.kt) | `Geo`: distances in metres between GPS points | Used by everyone |

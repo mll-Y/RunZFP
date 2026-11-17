@@ -3,15 +3,40 @@ package com.runz.core
 /** One zombie (a red dot on the screen) and where it is. */
 data class Zombie(val id: Int, val lat: Double, val lon: Double)
 
+/** How a chase ended. The chase decides it, and the run then ends by itself. */
+enum class ChaseOutcome {
+    /** The runner survived until the chase's timer ran out (Denzel, 16 Nov 2026). */
+    Escaped,
+
+    /** The runner lost their last life (Denzel: 3 lives). After the last life the run ends (Rafiq, 17 Nov 2026). */
+    OutOfLives,
+}
+
 /**
  * The chase after one fix.
  *
+ * The fields after [caught] have defaults, so a chase that doesn't use them yet keeps compiling.
+ *
  * @property nearestM distance to the nearest zombie in metres, or null if there are no zombies.
  * @property caught true while a zombie is close enough to catch the runner (FR-07).
+ * @property livesLeft the lives the runner still has. Denzel's rule: 3 lives, one less after each catch.
+ * @property frozen true while the chase is frozen because the runner moves faster than running speed, for example
+ *  on a bike (FR-21; Denzel: above 22 km/h, again below 18 km/h). The run doesn't count time or distance meanwhile.
+ * @property outcome set when the chase is over, and the run then finishes by itself. Null while the chase goes on.
  */
-data class ChaseState(val zombies: List<Zombie>, val nearestM: Double?, val caught: Boolean)
+data class ChaseState(
+    val zombies: List<Zombie>,
+    val nearestM: Double?,
+    val caught: Boolean,
+    val livesLeft: Int = 3,
+    val frozen: Boolean = false,
+    val outcome: ChaseOutcome? = null,
+)
 
-/** Placeholder until Denzel and Berk decide the difficulty levels (FR-20). */
+/**
+ * Easy, Normal and Hard (Denzel, 16 Nov 2026): each level makes the zombies faster and better at predicting the
+ * runner's path (FR-20).
+ */
 enum class Difficulty { Easy, Normal, Hard }
 
 /**
@@ -21,9 +46,15 @@ enum class Difficulty { Easy, Normal, Hard }
 interface ChaseEngine {
     fun start(at: Fix, difficulty: Difficulty)
 
-    /** Called on every new fix, about once a second, while the run is not paused. */
+    /**
+     * Called on every new fix, about once a second, while the run is not paused.
+     * While the GPS signal is lost no fixes come, so the chase stands still (Denzel, 16 Nov 2026).
+     */
     fun onFix(fix: Fix): ChaseState
 
+    /** The run is paused: by the runner, or because the GPS signal was lost. */
     fun pause()
+
+    /** The run goes on again. */
     fun resume()
 }
