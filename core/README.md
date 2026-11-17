@@ -9,6 +9,7 @@ The shared types and interfaces. An interface says what a part must be able to d
 | [`RunRepository.kt`](src/main/kotlin/com/runz/core/RunRepository.kt) | `RunRepository` and `RunSummary` (what is kept after a run, with no route in it) | Divs, in [`data/`](../data/) |
 | [`RunState.kt`](src/main/kotlin/com/runz/core/RunState.kt) | `RunState`: Idle, Running, Paused, Finished | Used by the run state machine in [`app/`](../app/) |
 | [`Geo.kt`](src/main/kotlin/com/runz/core/Geo.kt) | `Geo`: distances in metres between GPS points | Used by everyone |
+| [`Pace.kt`](src/main/kotlin/com/runz/core/Pace.kt) | `Pace`: seconds per kilometre from a run's time and distance, and km/h from the pace. Also `paceSecondsPerKm` and `speedKmh` on a `RunSummary` | Used by everyone: the summary, the leaderboard, and what's sent to the server |
 
 Each interface also has a fake: a simple stand-in that behaves like the real thing, so the app already runs before the real part is ready.
 

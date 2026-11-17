@@ -86,6 +86,17 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
 
+## The server
+
+Divs's server keeps the run summaries and, later, the leaderboard. Address (Divs, 17 Nov 2026): `http://10.1.51.73:8000`, with the header `X-User-Ref` on every request. It can only be reached inside the Fontys EduCloud VPN.
+
+| What | Choice | Why |
+|---|---|---|
+| Plain `http://` | Allowed to `10.1.51.73` only, in `app/src/main/res/xml/network_security_config.xml`. Everything else stays `https://` only | Android blocks plain http by default. The server is plain http, but only reachable inside the VPN, which encrypts the traffic on the way. Checked on the emulator over the VPN (17 Nov 2026): the server answers, any other plain http address is still blocked, and without the setting the server is blocked too. **Still open:** whether plain http inside the VPN is OK, to discuss with Ellia (Ilias). Plain http is used for now (Rafiq, 17 Nov 2026) |
+| Pace | Worked out on the phone with `Pace` in `core/`, and sent as `avgPaceSecondsPerKm` | The summary screen needs it right after the run, also without the VPN. One formula, so the phone and the server can't disagree. Rounded to a whole second, like the server's demo runs |
+| Speed | Never stored. Worked out from pace wherever it's shown: 3600 ÷ pace | Rafiq's advice (17 Nov 2026): one number can't disagree with itself, and it fits Ellia's rule to collect only what the game needs. No distance or no time means no pace, and speed shows as 0 |
+| Who writes the sending | Divs, in `data/` (Rafiq, 17 Nov 2026) | Raf adds the pace function and the http setting, and plugs Divs's code in through `RunParts` |
+
 ## The map
 
 Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17 Nov). The code is in `map/`.
