@@ -52,6 +52,8 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 modifier = modifier,
             )
             Screen.Settings -> SettingsScreen(onBack = { settingsOpen = false }, modifier = modifier)
+            // TODO(Berk): give RunScreen and SummaryScreen an optional map slot. This file then passes
+            //  RunMap (map/) into it, with snapshot.runner, snapshot.chase?.zombies and snapshot.route.
             Screen.Run -> RunScreen(
                 state = snapshot.state,
                 runner = snapshot.runner,

@@ -45,6 +45,7 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 | [`app/`](app/) | Raf | Navigation, the wiring (`RunParts`), the run state machine (`RunStateMachine`), the run itself (`RunController`), the location check before a run, and `RunService` (the location foreground service), which keeps each run going with the screen off | Yes |
 | [`core/`](core/) | Raf, with each interface agreed with the owner who implements it (plan: "Define module boundaries and interfaces") | The shared data types and interfaces: `Fix`, `LocationSource`, `ChaseEngine`, `RunSummary`, `RunRepository` | No |
 | [`location/gpx/`](location/) | Anatoli | `GpxReader`, `GpxPlaybackSource` (the fake GPS that plays a recorded route), and the sample route | No |
+| [`map/`](map/) | Raf | `RunMap`: the map during and after a run (MapLibre with OpenStreetMap data), with the runner, the zombies and the route | Yes |
 | [`location/gps/`](location/) | Anatoli | `GpsLocationSource`, the real GPS: a stub that sends nothing yet | Yes |
 | [`chase/`](chase/) | Denzel | `SimpleChaseEngine`, a fake chase, and example trace tests | No |
 | [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy. Also the theme | Yes |
@@ -117,7 +118,7 @@ Every version number is in `gradle/libs.versions.toml`, except Gradle's own, whi
 
 ## Open points
 
-- **Map:** none yet (Google Maps, OpenStreetMap or OpenFreeMap is still open). The Run screen draws the runner in the middle and the zombies as red dots at their real distance and direction.
+- **Map:** MapLibre with OpenStreetMap data, in `map/` (decided 17 Nov 2026). The map pictures come from OpenFreeMap for now; who serves them is still open. Berk's Run and Summary screens still need a slot to show it, so in the app the Run screen still draws the runner in the middle and the zombies as red dots. To see the map now, use the debug preview (`map/README.md`).
 - **GPS:** `GpsLocationSource` sends nothing yet, so a run still plays the sample route. The app asks for precise location before a run (FR-19), and each run goes on in `RunService` with the screen off (NFR-04).
 - **The chase:** all numbers in `SimpleChaseEngine` (2 m/s, 20 m catch zone, 80 m start distance) are placeholders, not design decisions.
 - **Accounts:** not in the skeleton. The backlog puts "create an account" at Highest, but the plan puts user accounts out of scope. This is still open.

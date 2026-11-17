@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":chase"))
     implementation(project(":data"))
     implementation(project(":ui"))
+    implementation(project(":map"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

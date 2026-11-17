@@ -39,6 +39,11 @@ data class RunSnapshot(
     val gpsLost: Boolean = false,
     /** Why the run is paused, or null while it isn't. */
     val pausedBy: PauseReason? = null,
+    /**
+     * The route so far, for the map during the run and on the summary. In memory only: it's never saved and isn't
+     * part of [RunSummary], and it's gone at Reset (Rafiq, 16 Nov 2026; Ellia's rules, 17 Nov 2026).
+     */
+    val route: List<Fix> = emptyList(),
     val summary: RunSummary? = null,
 )
 
@@ -185,6 +190,7 @@ class RunController(
         val addedMs = previous?.let { (fix.timeMs - it.timeMs).coerceAtLeast(0) } ?: 0L
         _snapshot.value = current.copy(
             runner = fix,
+            route = current.route + fix,
             chase = chaseState,
             distanceM = current.distanceM + addedM,
             activeMs = current.activeMs + addedMs,

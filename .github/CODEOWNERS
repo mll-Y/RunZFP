@@ -17,6 +17,7 @@
 # Modules
 /app/                   @Rqibr
 /core/                  @Rqibr
+/map/                   @Rqibr
 /location/              @USERNAME-Anatoli
 /chase/                 @USERNAME-Denzel
 /ui/                    @USERNAME-Berk
