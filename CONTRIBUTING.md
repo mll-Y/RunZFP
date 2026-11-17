@@ -26,7 +26,7 @@ Merge it within a few days. Then delete the branch and make a new one for your n
 
 ## The rules
 
-1. `main` always builds and its tests pass. Nobody pushes to `main` directly. GitHub's branch protection blocks it.
+1. `main` always builds and its tests pass. Nobody pushes to `main` directly. GitHub can't block it for us (branch protection needs GitHub Pro on a private repository), so this is an agreement, not a lock.
 2. Every change goes in through a pull request with one approval.
 3. The owner of the folder you changed reviews it. GitHub asks them automatically, using the file `.github/CODEOWNERS`.
 4. A change to `core/` needs Raf and the owner who implements that interface (see the table below). Other reviews don't go through Raf.
