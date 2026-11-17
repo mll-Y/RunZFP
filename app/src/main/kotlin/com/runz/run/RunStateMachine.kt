@@ -10,6 +10,9 @@ enum class RunCommand { Start, Pause, Resume, Stop, Reset }
  *
  *   Idle --Start--> Running --Pause--> Paused --Resume--> Running
  *   Running or Paused --Stop--> Finished --Reset--> Idle
+ *
+ * RunController also uses these moves by itself: Pause when the GPS signal is lost, Resume when it's back,
+ * and Stop when the chase is over.
  */
 object RunStateMachine {
     /** The next state, or null if the command isn't allowed in this state. */

@@ -1,6 +1,7 @@
 package com.runz.run
 
 import com.runz.core.ChaseEngine
+import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
@@ -18,6 +19,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Why a run is paused. */
+enum class PauseReason {
+    /** The runner tapped Pause. Only the runner resumes it. */
+    Runner,
+
+    /** The GPS signal was lost. The run resumes by itself when the signal is back (Rafiq, 17 Nov 2026). */
+    SignalLost,
+}
+
 /** Everything the screens need to know about the current run. */
 data class RunSnapshot(
     val state: RunState = RunState.Idle,
@@ -27,20 +37,27 @@ data class RunSnapshot(
     /** Running time without pauses, in milliseconds. */
     val activeMs: Long = 0,
     val gpsLost: Boolean = false,
+    /** Why the run is paused, or null while it isn't. */
+    val pausedBy: PauseReason? = null,
     val summary: RunSummary? = null,
 )
 
 /**
  * One run from start to summary: fixes come in from the LocationSource, go through the ChaseEngine,
- * and at Stop a RunSummary is made and saved in the RunRepository.
+ * and at the end a RunSummary is made and saved in the RunRepository.
  *
- * Plain Kotlin with no Android code, so the whole run can be tested on a laptop (RunControllerTest).
+ * The run's own rules (Rafiq, 17 Nov 2026; docs/decisions.md, "The run's own rules"):
+ * - It ends by itself when the chase is over: the timer ran out (escaped) or the last life is gone.
+ * - It pauses by itself when the GPS signal is lost, and resumes by itself when the signal is back.
+ * - While the chase is frozen because the runner is too fast (FR-21), time and distance don't count.
+ *
+ * Plain Kotlin with no Android code, so the whole run can be tested on a laptop (RunControllerTest, RunRulesTest).
  * Works with any LocationSource, ChaseEngine and RunRepository: the fakes now, the real ones later.
  * In the app, RunService makes one for each run (through RunSession) and keeps it going with the screen off.
  *
- * @param scope where the run listens to the LocationSource. It may end right after Stop.
- * @param saveScope where the summary is saved at Stop. RunSession passes one that lives as long as the app,
- *  so ending RunService right after Stop can't cut the save off.
+ * @param scope where the run listens to the LocationSource. It may end right after the run finishes.
+ * @param saveScope where the summary is saved at the end. RunSession passes one that lives as long as the app,
+ *  so ending RunService right after the run finishes can't cut the save off.
  */
 class RunController(
     private val source: LocationSource,
@@ -59,7 +76,10 @@ class RunController(
     private var chaseStarted = false
     private var everCaught = false
 
-    /** The last fix that counted for distance and time. Cleared on pause, so the paused part isn't counted. */
+    /**
+     * The last fix that counted for distance and time. Cleared on a pause and during a freeze,
+     * so those parts aren't counted.
+     */
     private var lastCounted: Fix? = null
 
     fun start(): Boolean {
@@ -70,45 +90,28 @@ class RunController(
         lastCounted = null
         _snapshot.value = RunSnapshot(state = RunState.Running)
         listening = scope.launch { source.events.collect { onEvent(it) } }
-        // NFR-05: location is tracked only during a run: started here, stopped in stop().
+        // NFR-05: location is tracked only during a run: started here, stopped in finish().
         // The app only gets here after the location check (FR-19), inside RunService (NFR-04).
         source.start()
         return true
     }
 
-    /** Pausing also freezes the chase (backlog, "Run control"). */
-    fun pause(): Boolean {
-        if (!allowed(RunCommand.Pause)) return false
-        chase.pause()
-        lastCounted = null
-        _snapshot.update { it.copy(state = RunState.Paused) }
-        return true
-    }
+    /** The runner taps Pause. Pausing also freezes the chase (backlog, "Run control"). */
+    fun pause(): Boolean = pauseFor(PauseReason.Runner)
 
+    /** The runner taps Resume. This also works when the run was paused because the signal was lost. */
     fun resume(): Boolean {
         if (!allowed(RunCommand.Resume)) return false
         chase.resume()
-        _snapshot.update { it.copy(state = RunState.Running) }
+        _snapshot.update { it.copy(state = RunState.Running, pausedBy = null) }
         return true
     }
 
+    /** The runner taps Stop. */
     fun stop(): Boolean {
         if (!allowed(RunCommand.Stop)) return false
-        source.stop()
-        listening?.cancel()
-        listening = null
-        val current = _snapshot.value
-        val escaped = !everCaught
-        val summary = RunSummary(
-            startedAtMs = startedAtMs,
-            durationS = current.activeMs / 1000,
-            distanceM = current.distanceM,
-            escaped = escaped,
-            // Placeholder rule until Denzel defines what an escape is. TODO(Denzel)
-            zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
-        )
-        _snapshot.value = current.copy(state = RunState.Finished, summary = summary)
-        saveScope.launch { repository.save(summary) }
+        // Placeholder rule: whether stopping before the timer runs out counts as escaped is Denzel's call. TODO(Denzel)
+        finish(escaped = !everCaught)
         return true
     }
 
@@ -121,12 +124,45 @@ class RunController(
 
     private fun allowed(command: RunCommand) = RunStateMachine.next(_snapshot.value.state, command) != null
 
+    private fun pauseFor(reason: PauseReason): Boolean {
+        if (!allowed(RunCommand.Pause)) return false
+        chase.pause()
+        lastCounted = null
+        _snapshot.update { it.copy(state = RunState.Paused, pausedBy = reason) }
+        return true
+    }
+
+    /** Ends the run: location tracking stops (NFR-05), and the summary is made and saved. */
+    private fun finish(escaped: Boolean) {
+        source.stop()
+        listening?.cancel()
+        listening = null
+        val current = _snapshot.value
+        val summary = RunSummary(
+            startedAtMs = startedAtMs,
+            durationS = current.activeMs / 1000,
+            distanceM = current.distanceM,
+            escaped = escaped,
+            // Placeholder rule until Denzel defines what an escape is. TODO(Denzel)
+            zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
+        )
+        _snapshot.value = current.copy(state = RunState.Finished, pausedBy = null, summary = summary)
+        saveScope.launch { repository.save(summary) }
+    }
+
     private fun onEvent(event: LocationEvent) {
         when (event) {
             is LocationEvent.Update -> onFix(event.fix)
-            // TODO(Anatoli, Denzel): what the run and the chase do while the GPS signal is lost.
-            LocationEvent.Lost -> _snapshot.update { it.copy(gpsLost = true) }
-            LocationEvent.Recovered -> _snapshot.update { it.copy(gpsLost = false) }
+            // Anatoli's GPS decides when the signal counts as lost. No fixes come meanwhile, so the chase stands still.
+            LocationEvent.Lost -> {
+                _snapshot.update { it.copy(gpsLost = true) }
+                if (_snapshot.value.state == RunState.Running) pauseFor(PauseReason.SignalLost)
+            }
+            LocationEvent.Recovered -> {
+                _snapshot.update { it.copy(gpsLost = false) }
+                // Only a pause the signal caused ends by itself. A pause the runner chose stays.
+                if (_snapshot.value.pausedBy == PauseReason.SignalLost) resume()
+            }
         }
     }
 
@@ -138,18 +174,23 @@ class RunController(
             chase.start(fix, difficulty)
             chaseStarted = true
         }
-        val previous = lastCounted
-        val addedM = previous?.let { Geo.distanceM(it, fix) } ?: 0.0
-        val addedMs = previous?.let { (fix.timeMs - it.timeMs).coerceAtLeast(0) } ?: 0L
-        lastCounted = fix
-
         val chaseState = chase.onFix(fix)
         everCaught = everCaught || chaseState.caught
+
+        // FR-21: while the chase is frozen (too fast, for example on a bike), time and distance don't count, the same
+        // as a pause. Counting starts again from the first fix after the freeze.
+        val previous = if (chaseState.frozen) null else lastCounted
+        lastCounted = if (chaseState.frozen) null else fix
+        val addedM = previous?.let { Geo.distanceM(it, fix) } ?: 0.0
+        val addedMs = previous?.let { (fix.timeMs - it.timeMs).coerceAtLeast(0) } ?: 0L
         _snapshot.value = current.copy(
             runner = fix,
             chase = chaseState,
             distanceM = current.distanceM + addedM,
             activeMs = current.activeMs + addedMs,
         )
+
+        // The chase is over (the timer ran out, or the last life is gone), so the run ends by itself.
+        chaseState.outcome?.let { finish(escaped = it == ChaseOutcome.Escaped) }
     }
 }
