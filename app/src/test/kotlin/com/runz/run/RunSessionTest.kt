@@ -1,0 +1,101 @@
+package com.runz.run
+
+import com.runz.chase.SimpleChaseEngine
+import com.runz.core.RunState
+import com.runz.data.InMemoryRunRepository
+import com.runz.location.gpx.GpxPlaybackSource
+import com.runz.location.gpx.SampleRoutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The run as RunService and the screens share it, on a laptop. Each test plays the part of RunService:
+ * it makes a scope for the run, starts the run through the session, and ends the scope like the service does.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RunSessionTest {
+    private val route = SampleRoutes.load() // made up: 300 fixes, 1 s apart, 3 m/s, about 897 m
+
+    /** A scope that ends when the service ends, like RunService's. */
+    private fun TestScope.serviceScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+
+    private fun TestScope.startRun(session: RunSession, runScope: CoroutineScope) =
+        session.startRun(GpxPlaybackSource(route, runScope), SimpleChaseEngine(), runScope)
+
+    @Test
+    fun theScreensSeeTheRunTheServiceStarted() = runTest {
+        val session = RunSession(backgroundScope, InMemoryRunRepository())
+        assertEquals(RunState.Idle, session.snapshot.value.state)
+
+        assertNotNull(startRun(session, serviceScope()))
+        advanceTimeBy(60_500) // fixes at 0 to 60 s
+        val running = session.snapshot.value
+        assertEquals(RunState.Running, running.state)
+        assertEquals(route[60], running.runner)
+        assertEquals(180.0, running.distanceM, 1.0)
+
+        assertTrue(session.pause())
+        runCurrent()
+        assertEquals(RunState.Paused, session.snapshot.value.state)
+        assertTrue(session.resume())
+        runCurrent()
+        assertEquals(RunState.Running, session.snapshot.value.state)
+    }
+
+    @Test
+    fun theSummaryIsSavedEvenWhenTheServiceEndsRightAfterStop() = runTest {
+        val repository = InMemoryRunRepository()
+        val session = RunSession(backgroundScope, repository)
+        val runScope = serviceScope()
+
+        startRun(session, runScope)
+        advanceTimeBy(60_500)
+        assertTrue(session.stop())
+        runScope.cancel() // RunService ends as soon as the run is finished
+        runCurrent()
+
+        val shown = session.snapshot.value
+        assertEquals(RunState.Finished, shown.state)
+        assertEquals(shown.summary, repository.all().single())
+        assertEquals(60L, shown.summary!!.durationS)
+    }
+
+    @Test
+    fun onlyOneRunAtATimeAndResetGoesBackToHome() = runTest {
+        val session = RunSession(backgroundScope, InMemoryRunRepository())
+
+        assertNotNull(startRun(session, serviceScope()))
+        assertNull(startRun(session, serviceScope())) // a second Start while running does nothing
+        advanceTimeBy(10_500)
+        session.stop()
+        runCurrent()
+        assertNull(startRun(session, serviceScope())) // the summary still shows
+
+        assertTrue(session.reset())
+        assertEquals(RunState.Idle, session.snapshot.value.state)
+        assertNull(session.snapshot.value.summary)
+        assertNotNull(startRun(session, serviceScope())) // a new run can start
+    }
+
+    @Test
+    fun withoutARunTheButtonsDoNothing() = runTest {
+        val session = RunSession(backgroundScope, InMemoryRunRepository())
+        assertFalse(session.pause())
+        assertFalse(session.resume())
+        assertFalse(session.stop())
+        assertFalse(session.reset())
+        assertEquals(RunState.Idle, session.snapshot.value.state)
+    }
+}

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RunZ</string>
+
+    <!-- FR-19: the location check before a run (permission/LocationPermission.kt). Placeholder texts.
+         TODO(Berk, Ellia): Berk's wording, checked by Ellia. -->
+    <string name="location_why_title">RunZ needs your precise location</string>
+    <string name="location_why_text">The zombies chase your real position, so RunZ needs your precise location. It uses it only during a run and stops when the run ends.</string>
+    <string name="location_continue">Continue</string>
+    <string name="location_not_now">Not now</string>
+    <string name="location_open_settings">Open settings</string>
+    <string name="location_approximate_title">Precise location is off</string>
+    <string name="location_approximate_text">With approximate location the zombies can\'t follow you, so the chase can\'t work. Turn on \"Use precise location\" for RunZ in Settings.</string>
+    <string name="location_refused_title">Location is off</string>
+    <string name="location_refused_text">RunZ needs your location during a run, so a run can\'t start without it. You can allow it in Settings.</string>
 </resources>
