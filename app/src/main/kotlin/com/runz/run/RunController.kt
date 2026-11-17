@@ -36,6 +36,11 @@ data class RunSnapshot(
  *
  * Plain Kotlin with no Android code, so the whole run can be tested on a laptop (RunControllerTest).
  * Works with any LocationSource, ChaseEngine and RunRepository: the fakes now, the real ones later.
+ * In the app, RunService makes one for each run (through RunSession) and keeps it going with the screen off.
+ *
+ * @param scope where the run listens to the LocationSource. It may end right after Stop.
+ * @param saveScope where the summary is saved at Stop. RunSession passes one that lives as long as the app,
+ *  so ending RunService right after Stop can't cut the save off.
  */
 class RunController(
     private val source: LocationSource,
@@ -44,6 +49,7 @@ class RunController(
     private val scope: CoroutineScope,
     private val difficulty: Difficulty = Difficulty.Normal,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val saveScope: CoroutineScope = scope,
 ) {
     private val _snapshot = MutableStateFlow(RunSnapshot())
     val snapshot: StateFlow<RunSnapshot> = _snapshot.asStateFlow()
@@ -65,8 +71,7 @@ class RunController(
         _snapshot.value = RunSnapshot(state = RunState.Running)
         listening = scope.launch { source.events.collect { onEvent(it) } }
         // NFR-05: location is tracked only during a run: started here, stopped in stop().
-        // TODO(Raf): start RunService here once the permission flow (FR-19) is in, so tracking goes on with
-        //  the screen off (NFR-04). Location permission must be granted before the service starts.
+        // The app only gets here after the location check (FR-19), inside RunService (NFR-04).
         source.start()
         return true
     }
@@ -103,7 +108,7 @@ class RunController(
             zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
         )
         _snapshot.value = current.copy(state = RunState.Finished, summary = summary)
-        scope.launch { repository.save(summary) }
+        saveScope.launch { repository.save(summary) }
         return true
     }
 

@@ -1,33 +1,29 @@
 package com.runz.run
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.runz.chase.SimpleChaseEngine
-import com.runz.data.InMemoryRunRepository
-import com.runz.location.gpx.GpxPlaybackSource
-import com.runz.location.gpx.SampleRoutes
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.runz.RunZApplication
+import com.runz.core.RunState
+import com.runz.service.RunService
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Wiring: picks which LocationSource, ChaseEngine and RunRepository the app uses.
- * For now these are all fakes, so the app runs without GPS, without a chase design and without a database.
+ * What the screens talk to. It holds no run itself: each run lives in RunService and is shown through the
+ * app's RunSession, so the run goes on when the screen is closed (NFR-04).
+ * Which parts a run uses (fakes for now) is in RunParts.
  */
-class RunViewModel : ViewModel() {
-    private val controller = RunController(
-        // TODO(Raf, Anatoli): switch to GpsLocationSource once it sends real fixes.
-        source = GpxPlaybackSource(SampleRoutes.load(), viewModelScope),
-        // TODO(Denzel): the real chase.
-        chase = SimpleChaseEngine(),
-        // TODO(Divs): the real storage.
-        repository = InMemoryRunRepository(),
-        scope = viewModelScope,
-    )
+class RunViewModel(application: Application) : AndroidViewModel(application) {
+    private val session = (application as RunZApplication).session
 
-    val snapshot: StateFlow<RunSnapshot> = controller.snapshot
+    val snapshot: StateFlow<RunSnapshot> = session.snapshot
 
-    fun start() { controller.start() }
-    fun pause() { controller.pause() }
-    fun resume() { controller.resume() }
-    fun stop() { controller.stop() }
-    fun reset() { controller.reset() }
+    /** Call only after the location check (FR-19): RunService can't start without precise location. */
+    fun start() {
+        if (session.snapshot.value.state == RunState.Idle) RunService.start(getApplication())
+    }
+
+    fun pause() { session.pause() }
+    fun resume() { session.resume() }
+    fun stop() { session.stop() }
+    fun reset() { session.reset() }
 }

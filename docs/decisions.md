@@ -1,6 +1,6 @@
 # Decisions
 
-Why the app's versions, its oldest Android version and its package name are what they are.
+Why the app's versions, its oldest Android version and its package name are what they are, where a run lives, and why there are no backups.
 
 ## Versions
 
@@ -38,3 +38,36 @@ Set on 10 Nov 2026 from the market figures below. Rafiq leads software and can c
 ## Package name
 
 The package name and app ID are `com.runz`, set by Rafiq on 10 Nov 2026. That day no app on Google Play used it (its Play Store page didn't exist). Each module adds its own name: `com.runz.core`, `com.runz.chase`, `com.runz.location.gpx`, and so on. The name can still change, but the app ID can't once the app is on Google Play. To change it, edit `namespace` and `applicationId` in `app/build.gradle.kts`, the `namespace` lines in the other modules, the `package` lines, and the folders under `src/*/kotlin/com/runz/`.
+
+## Where a run lives
+
+Decided on 17 Nov 2026 by Rafiq: `RunService` owns the run, and the screens only show it.
+
+A run has to go on with the screen off (NFR-04). Android can close a screen that isn't showing, and anything that belongs to the screen (its `ViewModel`) goes with it. So the run can't belong to the screen.
+
+| Option | What happens | Picked? |
+|---|---|---|
+| The run lives in `RunService`, the screens show it through `RunSession` | The run goes on when the screen is closed. When the runner opens the app again, it shows the same run | Yes |
+| Only the GPS lives in `RunService`, the run stays in the screen | Simpler, but if Android closes the screen, the chase and the counting stop while the GPS goes on | No |
+
+Two details follow from this:
+
+- `RunService` ends itself at Stop, so location tracking ends with the run (NFR-05). The summary is saved in a scope that lives as long as the app (`RunSession`), so ending the service right after Stop can't cut the save off.
+- The location permission is checked before the service starts (FR-19). From Android 14, a location foreground service started without it makes Android throw an error.
+- The app doesn't ask for the notification permission (Rafiq, 17 Nov 2026), so from Android 13 the service's "Run in progress" notification doesn't show. The runner can still see that location is in use: Android shows its own location indicator at the top of the screen. The run works either way.
+
+## No backups
+
+Decided on 17 Nov 2026 by Rafiq: the app's data is never backed up or copied to another phone.
+
+By default, Android backs up an app's data to the user's Google Drive and copies it to a new phone when the user switches. Turning both off keeps run summaries, and any chase data, on this phone only (NFR-06, and "the route is never stored"). This holds whatever the group decides about saving chase data.
+
+| Where it's set | What it does |
+|---|---|
+| `android:allowBackup="false"` in `app/src/main/AndroidManifest.xml` | Turns off backup on Android 11 and older, and the cloud backup on Android 12 and newer |
+| `app/src/main/res/xml/backup_rules.xml` (`android:fullBackupContent`) | Android 11 and older: excludes all of the app's data, in case backup is ever switched on |
+| `app/src/main/res/xml/data_extraction_rules.xml` | On Android 12 and newer, excludes all of the app's data from both the cloud backup and the transfer to a new phone. Needed because, for apps that target Android 12 or newer, `allowBackup="false"` "doesn't disable device-to-device transfers" on devices from some manufacturers ([Android Developers, "Back up user data with Auto Backup"](https://developer.android.com/identity/data/autobackup), read 17 Nov 2026) |
+
+The transfer to an iPhone (from Android 16 QPR2) only happens when an app names its iPhone app in these rules, so there is nothing to exclude for it.
+
+The cost: a runner's run history doesn't move to a new phone.

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
@@ -37,6 +38,8 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val screen = screenFor(snapshot.state, settingsOpen)
+    // FR-19: Start first checks for precise location, and asks for it if needed.
+    val startRun = rememberStartWithLocation(onStart = viewModel::start)
 
     BackHandler(enabled = screen == Screen.Settings) { settingsOpen = false }
 
@@ -44,7 +47,7 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
         val modifier = Modifier.safeDrawingPadding()
         when (screen) {
             Screen.Home -> HomeScreen(
-                onStart = viewModel::start,
+                onStart = startRun,
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
             )

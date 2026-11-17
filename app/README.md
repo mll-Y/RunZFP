@@ -5,16 +5,24 @@ The app itself: which screen shows when, which parts are plugged in, and one run
 | File | What it does |
 |---|---|
 | [`MainActivity.kt`](src/main/kotlin/com/runz/MainActivity.kt) | Opens the app and shows `RunZApp` inside the theme |
+| [`RunZApplication.kt`](src/main/kotlin/com/runz/RunZApplication.kt) | The app process. Holds the one `RunSession` that `RunService` and the screens share |
 | [`RunZApp.kt`](src/main/kotlin/com/runz/RunZApp.kt) | Navigation: the screen follows the run state (Idle shows Home, Running and Paused show Run, Finished shows Summary) |
+| [`permission/LocationPermission.kt`](src/main/kotlin/com/runz/permission/LocationPermission.kt) | The location check before a run (FR-19): says why, asks Android for precise location, and says what to do if the runner allows only approximate location or none. Placeholder dialogs until Berk's design |
+| [`permission/LocationAccess.kt`](src/main/kotlin/com/runz/permission/LocationAccess.kt) | Reads Android's answer: precise, approximate only, or none |
 | [`run/RunStateMachine.kt`](src/main/kotlin/com/runz/run/RunStateMachine.kt) | Which command (Start, Pause, Resume, Stop, Reset) moves a run to which state |
 | [`run/RunController.kt`](src/main/kotlin/com/runz/run/RunController.kt) | One run: positions come in from the `LocationSource`, go through the `ChaseEngine`, and at Stop a `RunSummary` is saved in the `RunRepository` |
-| [`run/RunViewModel.kt`](src/main/kotlin/com/runz/run/RunViewModel.kt) | The wiring: picks which `LocationSource`, `ChaseEngine` and `RunRepository` the app uses. All fakes for now |
-| [`service/RunService.kt`](src/main/kotlin/com/runz/service/RunService.kt) | The location foreground service (a task with a permanent notification that Android keeps alive), so a run goes on with the screen off. A stub for now |
-| [`AndroidManifest.xml`](src/main/AndroidManifest.xml) | The app's permissions (location, foreground service) and its activity and service |
+| [`run/RunSession.kt`](src/main/kotlin/com/runz/run/RunSession.kt) | The current run for the whole app. The screens show its snapshot and send the runner's taps through it |
+| [`run/RunParts.kt`](src/main/kotlin/com/runz/run/RunParts.kt) | The wiring: picks which `LocationSource`, `ChaseEngine` and `RunRepository` the app uses. All fakes for now |
+| [`run/RunViewModel.kt`](src/main/kotlin/com/runz/run/RunViewModel.kt) | What the screens talk to. It holds no run itself |
+| [`service/RunService.kt`](src/main/kotlin/com/runz/service/RunService.kt) | The location foreground service (a task with a permanent notification that Android keeps alive). It owns each run: it starts it, keeps it going with the screen off (NFR-04), and ends itself at Stop, so nothing keeps tracking (NFR-05) |
+| [`AndroidManifest.xml`](src/main/AndroidManifest.xml) | The app's permissions (location, foreground service), the application class, its activity and service, and no backups |
+| [`res/xml/data_extraction_rules.xml`](src/main/res/xml/data_extraction_rules.xml), [`res/xml/backup_rules.xml`](src/main/res/xml/backup_rules.xml) | No backups: nothing goes to a cloud backup or to a new phone (Android 12 and newer, and Android 11 and older). Why: [`docs/decisions.md`](../docs/decisions.md), "No backups" |
 
 The screens themselves are in [`ui/`](../ui/). This module only decides which one shows.
 
-When someone's real part is ready, it gets plugged in here, in `RunViewModel.kt`. The `TODO(` lines there say whose part goes where.
+How a run goes: the runner taps Start, `LocationPermission` checks for precise location, and `RunService` starts. The service makes the location source and the `RunController`, and hands the run to `RunSession`. The screens show `RunSession`'s snapshot, so closing the screen doesn't stop the run. At Stop the summary is saved and the service ends. Why it's built this way: [`docs/decisions.md`](../docs/decisions.md), "Where a run lives".
+
+When someone's real part is ready, it gets plugged in here, in `run/RunParts.kt`. The `TODO(` lines there say whose part goes where.
 
 Run only these tests:
 
