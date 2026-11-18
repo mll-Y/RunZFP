@@ -2,7 +2,7 @@
 
 A DPIA (data protection impact assessment) is a written check of the app's privacy risks, done before people use it. Owner: Ilias.
 
-It sits next to the code on purpose. When a pull request changes what data the app keeps or sends, it can update this file too, and GitHub asks Ilias to review it.
+It sits next to the code on purpose. When a pull request changes what data the app keeps or sends, it can update this file too, and Ilias reviews it.
 
 ## Do we need one
 

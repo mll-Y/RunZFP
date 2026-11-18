@@ -2,7 +2,7 @@
 
 Consent: what the runner agreed to. Plain Kotlin, so its tests run on any laptop in seconds. Owner: Ilias.
 
-Ilias's documents are in [`docs/privacy/`](../docs/privacy/): the DPIA and the consent text. GitHub asks Ilias to review any change in a folder called `privacy` (`.github/CODEOWNERS`).
+Ilias's documents are in [`docs/privacy/`](../docs/privacy/): the DPIA and the consent text. Ilias reviews any change in a folder called `privacy` (`.github/CODEOWNERS`). GitHub doesn't ask him by itself on our plan, so add him as a reviewer on the pull request.
 
 | File | What it does |
 |---|---|
