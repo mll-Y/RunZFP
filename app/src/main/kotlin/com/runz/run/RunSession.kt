@@ -3,6 +3,7 @@ package com.runz.run
 import com.runz.core.ChaseEngine
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
+import com.runz.core.RunSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +22,12 @@ import kotlinx.coroutines.launch
  *
  * @param scope lives as long as the app. Summaries are saved in it, so a save isn't cut off when RunService ends.
  * @param repository one for the whole app, so summaries are kept from run to run.
+ * @param onFinished gets each run's summary when the run ends. The app sends the score to the leaderboard with it.
  */
 class RunSession(
     private val scope: CoroutineScope,
     val repository: RunRepository,
+    private val onFinished: (RunSummary) -> Unit = {},
 ) {
     private val _snapshot = MutableStateFlow(RunSnapshot())
 
@@ -40,7 +43,7 @@ class RunSession(
      */
     fun startRun(source: LocationSource, chase: ChaseEngine, runScope: CoroutineScope): RunController? {
         if (run != null) return null
-        val controller = RunController(source, chase, repository, runScope, saveScope = scope)
+        val controller = RunController(source, chase, repository, runScope, saveScope = scope, onFinished = onFinished)
         run = controller
         showing = scope.launch { controller.snapshot.collect { _snapshot.value = it } }
         controller.start()

@@ -39,8 +39,18 @@ object RunParts {
         // TODO(Divs): the real storage.
         InMemoryRunRepository()
 
-    /** The leaderboard on the server. */
-    fun leaderboard(): Leaderboard =
-        // TODO(Divs): the real leaderboard from the server, once it has an endpoint for it.
-        FakeLeaderboard()
+    /**
+     * One for the whole app, so the leaderboard screen shows the scores sent at the end of a run.
+     * TODO(Ilias): the real one, talking to Divs's server's /api/v1/leaderboard (it's up since 19 Nov).
+     */
+    fun leaderboard(): Leaderboard = fakeLeaderboard
+
+    private val fakeLeaderboard by lazy { FakeLeaderboard() }
+
+    /**
+     * The name the runner shows on the leaderboard, or null when they haven't set one. Then no score is sent:
+     * setting it is the runner's consent to be on the leaderboard (Rafiq, 17 Nov 2026).
+     * TODO(Berk): the name the runner sets on your screen, kept on the phone.
+     */
+    fun displayName(): String? = null
 }
