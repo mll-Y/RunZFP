@@ -6,8 +6,8 @@ import com.runz.core.ChaseEngine
 import com.runz.core.Leaderboard
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
-import com.runz.data.InMemoryRunRepository
-import com.runz.leaderboard.FakeLeaderboard
+import com.runz.data.HttpLeaderboard
+import com.runz.data.HttpRunRepository
 import com.runz.location.gps.GpsLocationSource
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 /**
  * The wiring: which LocationSource, ChaseEngine, RunRepository and Leaderboard the app uses.
  * When someone's real part is ready, it gets plugged in here. The GPS (Anatoli) and the chase (Denzel's endless mode)
- * are the real ones. Storage and the leaderboard are still fakes, so the app runs without the server.
+ * are the real ones. Storage and the leaderboard talk to Divs's server (Ilias's code in data/).
  */
 object RunParts {
     /**
@@ -36,16 +36,12 @@ object RunParts {
 
     /** One for the whole app, so summaries are kept from run to run. */
     fun repository(): RunRepository =
-        // TODO(Divs): the real storage.
-        InMemoryRunRepository()
+        HttpRunRepository()
 
-    /**
-     * One for the whole app, so the leaderboard screen shows the scores sent at the end of a run.
-     * TODO(Ilias): the real one, talking to Divs's server's /api/v1/leaderboard (it's up since 19 Nov).
-     */
-    fun leaderboard(): Leaderboard = fakeLeaderboard
+    /** One for the whole app: the leaderboard on Divs's server. */
+    fun leaderboard(): Leaderboard = serverLeaderboard
 
-    private val fakeLeaderboard by lazy { FakeLeaderboard() }
+    private val serverLeaderboard by lazy { HttpLeaderboard() }
 
     /**
      * The name the runner shows on the leaderboard, or null when they haven't set one. Then no score is sent:

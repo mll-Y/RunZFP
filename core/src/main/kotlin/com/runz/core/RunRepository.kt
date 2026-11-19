@@ -9,6 +9,7 @@ package com.runz.core
  * @property durationS running time in seconds, without pauses.
  */
 data class RunSummary(
+    val runId: String = java.util.UUID.randomUUID().toString(),
     val startedAtMs: Long,
     val durationS: Long,
     val distanceM: Double,
@@ -20,4 +21,5 @@ data class RunSummary(
 interface RunRepository {
     suspend fun save(summary: RunSummary)
     suspend fun all(): List<RunSummary>
+    suspend fun delete(runId: String)
 }
