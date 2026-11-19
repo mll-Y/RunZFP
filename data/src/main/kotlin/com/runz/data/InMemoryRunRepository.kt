@@ -21,4 +21,8 @@ class InMemoryRunRepository : RunRepository {
     }
 
     override suspend fun all(): List<RunSummary> = mutex.withLock { summaries.toList() }
+
+    override suspend fun delete(runId: String) {
+        mutex.withLock { summaries.removeAll { it.runId == runId } }
+    }
 }

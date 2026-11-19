@@ -6,6 +6,8 @@ import com.runz.core.ChaseEngine
 import com.runz.core.Leaderboard
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
+import com.runz.data.HttpLeaderboard
+import com.runz.data.HttpRunRepository
 import com.runz.data.InMemoryRunRepository
 import com.runz.leaderboard.FakeLeaderboard
 import com.runz.location.gpx.GpxPlaybackSource
@@ -33,11 +35,9 @@ object RunParts {
 
     /** One for the whole app, so summaries are kept from run to run. */
     fun repository(): RunRepository =
-        // TODO(Divs): the real storage.
-        InMemoryRunRepository()
+        HttpRunRepository()
 
     /** The leaderboard on the server. */
     fun leaderboard(): Leaderboard =
-        // TODO(Divs): the real leaderboard from the server, once it has an endpoint for it.
-        FakeLeaderboard()
+        HttpLeaderboard()
 }

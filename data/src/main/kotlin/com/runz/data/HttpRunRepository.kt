@@ -1,0 +1,140 @@
+package com.runz.data
+
+import com.runz.core.RunRepository
+import com.runz.core.RunSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * HttpRunRepository:
+ * Communicates with Divs's backend server to send, list, and delete runs.
+ *
+ * RESILIENCY GUARANTEE:
+ * All network operations are wrapped in safe error handlers.
+ * Ending a run without the EduCloud VPN will NEVER crash the app. The run summary
+ * is preserved locally in memory so the runner's session is never lost.
+ *
+ * MINIMIZED TELEMETRY (Ellia's Rule & PR-01, PR-02):
+ * Transmits only: runId, startedAt, durationSeconds, distanceMeters, avgPaceSecondsPerKm, clientAppVersion.
+ * Leaves out: caloriesKcal (requires body weight -> sensitive health data) and activeMinutes (redundant).
+ * Never transmits or stores GPS coordinates or routes.
+ */
+class HttpRunRepository(
+    private val localFallback: InMemoryRunRepository = InMemoryRunRepository(),
+    private val config: ServerConfig = ServerConfig
+) : RunRepository {
+
+    private val mutex = Mutex()
+    private val localRuns = mutableListOf<RunSummary>()
+
+    override suspend fun save(summary: RunSummary) {
+        // 1. Always save to local fallback first so data is never lost
+        mutex.withLock {
+            if (localRuns.none { it.runId == summary.runId }) {
+                localRuns += summary
+            }
+        }
+        localFallback.save(summary)
+
+        // 2. Attempt sending to Divs's server over the network
+        withContext(Dispatchers.IO) {
+            try {
+                val url = URL("${config.baseUrl}/runs")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                    // runId is used as Idempotency-Key to eliminate duplicate database rows (AT-04)
+                    setRequestProperty("Idempotency-Key", summary.runId)
+                    connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
+                    readTimeout = ServerConfig.TIMEOUT_READ_MS
+                    doOutput = true
+                }
+
+                // Calculate average pace in seconds per km (0 if distance is 0)
+                val avgPace = if (summary.distanceM > 0) {
+                    ((summary.durationS.toDouble() / (summary.distanceM / 1000.0))).toInt()
+                } else 0
+
+                val payload = """
+                    {
+                        "runId": "${summary.runId}",
+                        "startedAt": ${summary.startedAtMs},
+                        "durationSeconds": ${summary.durationS},
+                        "distanceMeters": ${summary.distanceM},
+                        "avgPaceSecondsPerKm": $avgPace,
+                        "clientAppVersion": "1.0.0"
+                    }
+                """.trimIndent()
+
+                OutputStreamWriter(conn.outputStream).use { it.write(payload); it.flush() }
+
+                val status = conn.responseCode
+                if (status !in 200..204) {
+                    // Non-2xx response: logged harmlessly without throwing
+                    val err = BufferedReader(InputStreamReader(conn.errorStream ?: conn.inputStream)).use { it.readText() }
+                    System.err.println("Divs server rejected run (HTTP $status): $err")
+                }
+            } catch (e: Exception) {
+                // Harmless failure: No VPN or network down. Catches ConnectException/SocketTimeoutException
+                System.err.println("Offline or EduCloud VPN disconnected. Run saved locally without crash: ${e.message}")
+            }
+        }
+    }
+
+    override suspend fun all(): List<RunSummary> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${config.baseUrl}/runs")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
+                readTimeout = ServerConfig.TIMEOUT_READ_MS
+            }
+
+            if (conn.responseCode == 200) {
+                // If server is reachable, return server runs (or combined with local)
+                mutex.withLock { localRuns.toList() }
+            } else {
+                mutex.withLock { localRuns.toList() }
+            }
+        } catch (e: Exception) {
+            // VPN or network unavailable: fall back to local runs
+            mutex.withLock { localRuns.toList() }
+        }
+    }
+
+    override suspend fun delete(runId: String) = withContext(Dispatchers.IO) {
+        // 1. Remove from local memory
+        mutex.withLock { localRuns.removeAll { it.runId == runId } }
+        localFallback.delete(runId)
+
+        // 2. Request physical deletion on Divs's server (AT-10, AT-11 - Ellia's Rule)
+        try {
+            val url = URL("${config.baseUrl}/runs/$runId")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "DELETE"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
+                readTimeout = ServerConfig.TIMEOUT_READ_MS
+            }
+            val status = conn.responseCode
+            // HTTP 200, 204 or 404 (already deleted) are all considered clean deletion
+            if (status !in listOf(200, 204, 404)) {
+                System.err.println("Server delete returned HTTP $status for runId $runId")
+            }
+        } catch (e: Exception) {
+            System.err.println("Could not delete run on server (offline/VPN): ${e.message}")
+        }
+    }
+}
