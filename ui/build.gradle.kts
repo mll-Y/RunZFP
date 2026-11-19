@@ -29,6 +29,7 @@ dependencies {
     api(libs.androidx.compose.ui)
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.material3)
+    implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.compose.ui.tooling.preview)
     // Shows @Preview screens in the IDE (IntelliJ needs the "Android Design Tools" plugin).
     debugImplementation(libs.androidx.compose.ui.tooling)
