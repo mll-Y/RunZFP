@@ -1,8 +1,8 @@
 package com.runz.data
 
+import com.runz.core.GameMode
 import com.runz.core.Leaderboard
 import com.runz.core.LeaderboardEntry
-import com.runz.core.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -25,7 +25,7 @@ class HttpLeaderboard(
     /**
      * Post a runner's score to the public leaderboard.
      */
-    suspend fun sendScore(entry: LeaderboardEntry): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun submit(displayName: String, score: Long, mode: GameMode): Unit = withContext(Dispatchers.IO) {
         try {
             val url = URL("${config.baseUrl}/leaderboard")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -40,17 +40,16 @@ class HttpLeaderboard(
 
             val payload = """
                 {
-                    "nickname": "${entry.nickname.replace("\"", "\\\"")}",
-                    "timeSurvivedS": ${entry.timeSurvivedS},
-                    "escaped": ${entry.escaped},
-                    "distanceM": ${entry.distanceM}
+                    "displayName": "${displayName.replace("\"", "\\\"")}",
+                    "score": $score,
+                    "gameMode": "${mode.id}"
                 }
             """.trimIndent()
 
             OutputStreamWriter(conn.outputStream).use { it.write(payload); it.flush() }
-            conn.responseCode in 200..204
+            conn.responseCode
         } catch (e: Exception) {
-            false
+            System.err.println("Could not send the score (offline/VPN): ${e.message}")
         }
     }
 
@@ -58,14 +57,8 @@ class HttpLeaderboard(
      * Retrieve the top [limit] scores from Divs's server.
      * May throw if server is unreachable without the VPN, as specified by the Leaderboard interface.
      */
-    override suspend fun top(score: Score, limit: Int): List<LeaderboardEntry> = withContext(Dispatchers.IO) {
-        val scoreParam = when (score) {
-            Score.TimeSurvived -> "time"
-            Score.Escaped -> "escaped"
-            Score.Distance -> "distance"
-        }
-
-        val url = URL("${config.baseUrl}/leaderboard?score=$scoreParam&limit=$limit")
+    override suspend fun top(mode: GameMode, limit: Int): List<LeaderboardEntry> = withContext(Dispatchers.IO) {
+        val url = URL("${config.baseUrl}/leaderboard?mode=${mode.id}&limit=$limit")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             setRequestProperty("Accept", "application/json")

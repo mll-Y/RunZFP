@@ -1,50 +1,282 @@
 package com.runz.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.runz.core.RunSummary
 import com.runz.ui.theme.RunZTheme
 
-/**
- * Placeholder Summary screen after a run (FR-11): time, distance, and whether the runner escaped.
- * TODO(Berk): the real run summary screen.
- */
 @Composable
 fun SummaryScreen(
     summary: RunSummary,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayAgain: () -> Unit = {},
+    onShareRunData: () -> Unit = {},
 ) {
+    val screenBackground = Color(0xFFC4C4C4)
+    val cardBackground = Color(0xFFD9D9D9)
+    val winGreen = Color(0xFF689F38)
+    val loseRed = Color(0xFFD32F2F)
+    val menuButtonRed = Color(0xFF961E14)
+    val borderColor = Color.Black
+
+    // Calculate score & average pace dynamically from RunSummary
+    val calculatedScore = (summary.distanceM.toInt() * 1) + (summary.zombiesEscaped * 150)
+    val avgPaceMs = if (summary.durationS > 0) summary.distanceM / summary.durationS else 0.0
+    val formattedPace = String.format("%.1fm/s", avgPaceMs)
+
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .fillMaxSize()
+            .background(screenBackground)
+            .border(1.dp, borderColor),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Run summary", style = MaterialTheme.typography.headlineMedium)
-        Text("Time: ${formatDuration(summary.durationS)}", style = MaterialTheme.typography.titleLarge)
-        Text("Distance: ${formatDistance(summary.distanceM)}", style = MaterialTheme.typography.titleLarge)
-        Text(if (summary.escaped) "You escaped!" else "You were caught", style = MaterialTheme.typography.titleLarge)
-        Text("Zombies escaped: ${summary.zombiesEscaped}")
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(64.dp)) { Text("Back to home") }
+        // 1. Top Map Summary Placeholder
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .background(Color(0xFF2B3541))
+                .border(2.dp, borderColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Route Map Placeholder",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.LightGray
+            )
+        }
+
+        // Main Content Section
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // 2. Outcome Header ("You Won" / "You Died") & Score
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (summary.escaped) "You Won" else "You Died",
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Serif,
+                    color = if (summary.escaped) winGreen else loseRed,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.White,
+                            offset = Offset(1.5f, 1.5f),
+                            blurRadius = 1f
+                        )
+                    )
+                )
+                Text(
+                    text = "Your score: $calculatedScore",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
+                    color = Color.Black
+                )
+            }
+
+            // 3. Stats Box (Distance, Duration, Average Pace)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cardBackground)
+                    .border(1.dp, borderColor)
+                    .padding(vertical = 20.dp, horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        StatItem(
+                            value = formatDistance(summary.distanceM),
+                            label = "Distance traveled"
+                        )
+                        StatItem(
+                            value = formatDuration(summary.durationS),
+                            label = "Run Duration"
+                        )
+                    }
+
+                    StatItem(
+                        value = formattedPace,
+                        label = "average pace"
+                    )
+                }
+            }
+
+            // 4. "share run data" Compact Button
+            Box(
+                modifier = Modifier
+                    .background(cardBackground)
+                    .border(1.dp, Color.DarkGray)
+                    .clickable { onShareRunData() }
+                    .padding(horizontal = 20.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "share run data",
+                    fontSize = 15.sp,
+                    color = Color.Black
+                )
+            }
+
+            // 5. Scoreboard Wireframe Placeholder Box with X lines
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .height(160.dp)
+                    .background(cardBackground),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawLine(
+                        color = Color.Black,
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    drawLine(
+                        color = Color.Black,
+                        start = Offset(size.width, 0f),
+                        end = Offset(0f, size.height),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                Text(
+                    text = "scoreboard",
+                    fontSize = 14.sp,
+                    color = Color.Black,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
+
+            // 6. Bottom Action Buttons ("play again" & "Back to menu")
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // "play again" rounded pill bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(30.dp)
+                        .background(cardBackground, RoundedCornerShape(6.dp))
+                        .border(1.dp, borderColor, RoundedCornerShape(6.dp))
+                        .clickable { onPlayAgain() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "play again",
+                        fontSize = 16.sp,
+                        color = Color.Black
+                    )
+                }
+
+                // "Back to menu" large red button
+                Button(
+                    onClick = onDone,
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .height(52.dp)
+                        .border(1.dp, Color.White, RoundedCornerShape(10.dp)),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = menuButtonRed)
+                ) {
+                    Text(
+                        text = "Back to menu",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        color = Color.White
+                    )
+                }
+            }
+        }
     }
 }
 
-@Preview(showBackground = true)
+@Composable
+private fun StatItem(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Black
+        )
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.Black
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun SummaryScreenPreview() {
     RunZTheme {
-        SummaryScreen(RunSummary(startedAtMs = 0, durationS = 299, distanceM = 897.0, escaped = true, zombiesEscaped = 3), onDone = {})
+        SummaryScreen(
+            summary = RunSummary(
+                startedAtMs = 0,
+                durationS = 299,
+                distanceM = 897.0,
+                escaped = true,
+                zombiesEscaped = 3
+            ),
+            onDone = {}
+        )
     }
 }

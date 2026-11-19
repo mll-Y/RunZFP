@@ -97,6 +97,23 @@ Divs's server keeps the run summaries and, later, the leaderboard. Address (Divs
 | Speed | Never stored. Worked out from pace wherever it's shown: 3600 ÷ pace | Rafiq's advice (17 Nov 2026): one number can't disagree with itself, and it fits Ellia's rule to collect only what the game needs. No distance or no time means no pace, and speed shows as 0 |
 | Who writes the sending | Divs, in `data/` (Rafiq, 17 Nov 2026) | Raf adds the pace function and the http setting, and plugs Divs's code in through `RunParts` |
 
+## The chase
+
+Decided by Rafiq on 19 Nov 2026: porting Denzel's chase and switching to the real parts are Raf's card, the game mode first (FR-04, FR-07, FR-08, FR-09, FR-10, FR-21, NFR-09).
+
+| What | Choice | Why |
+|---|---|---|
+| The chase | `ZombieChaseEngine`: Denzel's endless mode, ported from his JavaScript prototype (`chase/prototype/zombie-ai-js/runz-chase-engine.js`) | Endless is the MVP's one game mode |
+| How faithful | Line by line, with his numbers, his maths and his trained Q-table. `PrototypeParityTest` plays a 19-minute run through both with the same random numbers: the same lives, freezes and catches on every fix, and every zombie within 1e-9 degrees (about 0.1 mm) | So the chase in the app is Denzel's design, not a new interpretation of it |
+| Left out for now | His Distance and Supply run modes | Not in the MVP |
+| Difficulty | Endless doesn't use it | Denzel: endless has no difficulty choice, it gets harder the longer you survive |
+| What the zombies learn | Kept between runs in one file on the phone, `chase-model.txt` in the app's private storage: the route predictor's counts per 25 m square and how well each tactic worked. Never sent, and the app has no backups | Rafiq, 19 Nov 2026: stored locally, checked against the privacy rules; decided between Denzel and Ilias |
+| End of a run | `ChaseEngine` has `end()`, called once when the run finishes. `ZombieChaseEngine` learns there and hands the result to the app | The prototype's `end()`. A default that does nothing, so other chases don't change |
+| After a pause | The first fix after a pause only puts the runner where they are now, so the zombies don't leap ahead | The prototype has no pause, so this is the port's addition. The run pauses when the GPS signal is lost too |
+| The GPS | `RunParts` uses `GpsLocationSource`. The sample route stays for tests and the map preview | Checked on the emulator, with the sample route fed into the emulator's GPS |
+
+Still open: a run outside on a real phone. Deleting your data: the routes learning file (`chase-model.txt`) is removed when the app's data is cleared or the app is uninstalled; a "delete my data" button would need to delete it too.
+
 ## The map
 
 Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17 Nov). The code is in `map/`.
@@ -114,13 +131,21 @@ The cost: MapLibre's drawing code adds about 13 MB per kind of phone processor, 
 
 ## The leaderboard
 
-Decided by Rafiq on 17 Nov 2026, before the server has an endpoint for it (FR-15). The app's side is ready, with a fake in its place.
+Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's server (FR-15). The server's side: `POST /api/v1/leaderboard` takes a display name, a score and a game mode, and `GET /api/v1/leaderboard?mode=…` gives a board back, already ranked.
 
 | What | Choice | Why |
 |---|---|---|
-| Ranked by | One of three scores: time survived, escaped or distance (`Score` in `core/Leaderboard.kt`) | Which score a game mode uses is still open (Denzel's game modes, Divs's server). Every entry carries all three, so a choice there doesn't change the app's code |
-| Opens on | Time survived | Rafiq's guess for endless survival. One line: `FIRST_SCORE` in `app/.../LeaderboardViewModel.kt` |
-| Nickname | Set by the runner. Setting it is how the runner agrees to be on the leaderboard | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname. A runner without a nickname isn't on it |
-| What's on it | Scores only, never a route or a position | Ellia's rules |
-| The order | The server's | The app shows the entries in the order the server gives them |
-| Until the server has it | `FakeLeaderboard` in `app/`, with made-up runners | So Berk's leaderboard screen can be built now. Plugged in through `RunParts`, like the other fakes |
+| Boards | One board per game mode (`GameMode` in `core/GameMode.kt`), with one score per player on each | That's how Divs's server keeps them. On 17 Nov the app ranked one board three ways (time survived, escaped or distance); the server's design replaced that |
+| The game mode's name | `endless`, Denzel's `ENDLESS` (in `chase/prototype`) in lower case. The only mode in the MVP | Rafiq: the mode name on the server is just the game mode. One line to change |
+| The score | Worked out on the phone. Endless: time survived in whole seconds, without pauses | Divs's server takes the score as it is. Time survived was Rafiq's guess for endless survival, and it's what Denzel's end-of-run text shows first. Being ready for any of the three still holds: changing it is one line in `RunSummary.score`. The rule is Denzel's, so `GameMode.kt` asks him to review |
+| When a score is sent | At the end of every run, by `ScoreSender` (`app/`) | The server keeps each player's best score per game mode, so the app doesn't check for a new best |
+| Display name | Set by the runner. Setting it is how the runner agrees to be on the leaderboard, so without one nothing is sent | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname |
+| What's on it | A display name and a score only, never a route or a position | Ellia's rules |
+| The order | The server's | The app shows the board in the order the server gives it |
+| A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
+| Until the app talks to the server | `FakeLeaderboard` in `app/`, with made-up runners, keeping each player's best like the server | Plugged in through `RunParts`, like the other fakes |
+
+Still open:
+- Where the runner sets the display name and where it's kept (Berk). Until then `RunParts.displayName()` gives none, so no score is sent.
+- The code that talks to Divs's server (Ilias). Until then the app uses `FakeLeaderboard`.
+- Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).

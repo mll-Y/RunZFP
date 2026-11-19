@@ -63,6 +63,7 @@ data class RunSnapshot(
  * @param scope where the run listens to the LocationSource. It may end right after the run finishes.
  * @param saveScope where the summary is saved at the end. RunSession passes one that lives as long as the app,
  *  so ending RunService right after the run finishes can't cut the save off.
+ * @param onFinished gets the summary once, when the run ends. RunSession uses it to send the score to the leaderboard.
  */
 class RunController(
     private val source: LocationSource,
@@ -72,6 +73,7 @@ class RunController(
     private val difficulty: Difficulty = Difficulty.Normal,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveScope: CoroutineScope = scope,
+    private val onFinished: (RunSummary) -> Unit = {},
 ) {
     private val _snapshot = MutableStateFlow(RunSnapshot())
     val snapshot: StateFlow<RunSnapshot> = _snapshot.asStateFlow()
@@ -137,11 +139,12 @@ class RunController(
         return true
     }
 
-    /** Ends the run: location tracking stops (NFR-05), and the summary is made and saved. */
+    /** Ends the run: location tracking stops (NFR-05), the chase hears it's over, and the summary is made and saved. */
     private fun finish(escaped: Boolean) {
         source.stop()
         listening?.cancel()
         listening = null
+        chase.end()
         val current = _snapshot.value
         val summary = RunSummary(
             startedAtMs = startedAtMs,
@@ -153,6 +156,7 @@ class RunController(
         )
         _snapshot.value = current.copy(state = RunState.Finished, pausedBy = null, summary = summary)
         saveScope.launch { repository.save(summary) }
+        onFinished(summary)
     }
 
     private fun onEvent(event: LocationEvent) {

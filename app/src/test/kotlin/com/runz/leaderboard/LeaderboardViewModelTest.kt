@@ -1,8 +1,8 @@
 package com.runz.leaderboard
 
+import com.runz.core.GameMode
 import com.runz.core.Leaderboard
 import com.runz.core.LeaderboardEntry
-import com.runz.core.Score
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,27 +35,14 @@ class LeaderboardViewModelTest {
     }
 
     @Test
-    fun opensRankedByTimeSurvived() = runTest(main) {
+    fun opensOnTheEndlessBoard() = runTest(main) {
         val viewModel = LeaderboardViewModel(FakeLeaderboard())
-        assertEquals(LeaderboardState.Loading(Score.TimeSurvived), viewModel.state.value)
+        assertEquals(LeaderboardState.Loading(GameMode.Endless), viewModel.state.value)
 
         runCurrent()
         val state = viewModel.state.value as LeaderboardState.Loaded
-        assertEquals(Score.TimeSurvived, state.score)
-        assertEquals("SlowAndSteady", state.entries.first().nickname)
-    }
-
-    @Test
-    fun anotherScoreLoadsThatRanking() = runTest(main) {
-        val viewModel = LeaderboardViewModel(FakeLeaderboard())
-        runCurrent()
-
-        viewModel.show(Score.Distance)
-        assertEquals(LeaderboardState.Loading(Score.Distance), viewModel.state.value)
-        runCurrent()
-        val state = viewModel.state.value as LeaderboardState.Loaded
-        assertEquals(Score.Distance, state.score)
-        assertEquals("NightOwl", state.entries.first().nickname)
+        assertEquals(GameMode.Endless, state.mode)
+        assertEquals(LeaderboardEntry(rank = 1, displayName = "SlowAndSteady", score = 2_400), state.entries.first())
     }
 
     @Test
@@ -63,48 +50,47 @@ class LeaderboardViewModelTest {
         val server = FlakyLeaderboard(failures = 1)
         val viewModel = LeaderboardViewModel(server)
         runCurrent()
-        assertEquals(LeaderboardState.Failed(Score.TimeSurvived), viewModel.state.value)
+        assertEquals(LeaderboardState.Failed(GameMode.Endless), viewModel.state.value)
 
-        viewModel.show(Score.TimeSurvived) // try again
+        viewModel.show(GameMode.Endless) // try again
         runCurrent()
-        assertEquals(LeaderboardState.Loaded(Score.TimeSurvived, emptyList()), viewModel.state.value)
+        assertEquals(LeaderboardState.Loaded(GameMode.Endless, emptyList()), viewModel.state.value)
     }
 
     @Test
-    fun onlyTheLatestScoreIsShown() = runTest(main) {
+    fun onlyTheLatestLoadIsShown() = runTest(main) {
         val slow = SlowLeaderboard()
-        val viewModel = LeaderboardViewModel(slow)
+        val viewModel = LeaderboardViewModel(slow) // the first load
+        runCurrent()
+        viewModel.show(GameMode.Endless) // "try again" tapped while the first load is still going
         runCurrent()
 
-        viewModel.show(Score.Escaped)
-        viewModel.show(Score.Distance) // tapped another tab before Escaped came back
-        runCurrent()
-        slow.answer(Score.TimeSurvived, listOf(entry("Old")))
-        slow.answer(Score.Escaped, listOf(entry("Old")))
-        slow.answer(Score.Distance, listOf(entry("New")))
+        slow.loads.last().complete(listOf(entry("New"))) // the latest load answers first
+        slow.loads.first().complete(listOf(entry("Old"))) // the first one answers late
         runCurrent()
 
-        assertEquals(LeaderboardState.Loaded(Score.Distance, listOf(entry("New"))), viewModel.state.value)
+        assertEquals(LeaderboardState.Loaded(GameMode.Endless, listOf(entry("New"))), viewModel.state.value)
     }
 
-    private fun entry(nickname: String) = LeaderboardEntry(nickname, timeSurvivedS = 60, escaped = false, distanceM = 100.0)
+    private fun entry(name: String) = LeaderboardEntry(rank = 1, displayName = name, score = 60)
 
     /** Fails the first [failures] times, like a server that can't be reached without the VPN. */
     private class FlakyLeaderboard(private var failures: Int) : Leaderboard {
-        override suspend fun top(score: Score, limit: Int): List<LeaderboardEntry> {
+        override suspend fun top(mode: GameMode, limit: Int): List<LeaderboardEntry> {
             if (failures-- > 0) throw IOException("no route to host")
             return emptyList()
         }
+
+        override suspend fun submit(displayName: String, score: Long, mode: GameMode) = Unit
     }
 
-    /** Answers only when the test says so, one answer per score. */
+    /** Answers each load only when the test says so, through [loads]: one per load that reached the server. */
     private class SlowLeaderboard : Leaderboard {
-        private val answers = Score.entries.associateWith { CompletableDeferred<List<LeaderboardEntry>>() }
+        val loads = mutableListOf<CompletableDeferred<List<LeaderboardEntry>>>()
 
-        fun answer(score: Score, entries: List<LeaderboardEntry>) {
-            answers.getValue(score).complete(entries)
-        }
+        override suspend fun top(mode: GameMode, limit: Int): List<LeaderboardEntry> =
+            CompletableDeferred<List<LeaderboardEntry>>().also { loads += it }.await()
 
-        override suspend fun top(score: Score, limit: Int): List<LeaderboardEntry> = answers.getValue(score).await()
+        override suspend fun submit(displayName: String, score: Long, mode: GameMode) = Unit
     }
 }

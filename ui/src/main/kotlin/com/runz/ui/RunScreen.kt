@@ -1,24 +1,43 @@
 package com.runz.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.runz.core.ChaseState
 import com.runz.core.Fix
 import com.runz.core.Geo
@@ -33,7 +52,8 @@ import kotlin.math.min
  * Placeholder Run screen: the runner in the middle and the zombies as red dots around them (FR-01, FR-05),
  * with Pause/Resume and Stop.
  *
- * There is no map yet: which map to use is still open. TODO(Berk): the real Run screen (map, readable markers,
+ * There is no map yet: which map to use is still open.
+ * TODO(Berk): the real Run screen (map, readable markers,
  * an easy-to-reach pause button, sound and vibration cues, NFR-03, FR-18). Map integration is Raf's (project plan).
  */
 @Composable
@@ -49,32 +69,229 @@ fun RunScreen(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isPaused = state == RunState.Paused
+
     Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
-        Text(if (state == RunState.Paused) "Paused" else "Running", style = MaterialTheme.typography.headlineMedium)
-        Text("${formatDuration(elapsedS)}   ${formatDistance(distanceM)}", style = MaterialTheme.typography.titleLarge)
-        val nearest = chase?.nearestM
-        Text(
-            when {
-                gpsLost -> "GPS signal lost"
-                chase?.caught == true -> "Caught!"
-                nearest != null -> "Nearest zombie: ${nearest.toInt()} m"
-                else -> "Waiting for GPS..."
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxWidth().weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val buttonModifier = Modifier.weight(1f).height(72.dp)
-            if (state == RunState.Paused) {
-                Button(onClick = onResume, modifier = buttonModifier) { Text("Resume") }
-            } else {
-                Button(onClick = onPause, modifier = buttonModifier) { Text("Pause") }
-            }
-            OutlinedButton(onClick = onStop, modifier = buttonModifier) { Text("Stop") }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(if (isPaused) "Paused" else "Running", style = MaterialTheme.typography.headlineMedium)
+            Text("${formatDuration(elapsedS)}   ${formatDistance(distanceM)}", style = MaterialTheme.typography.titleLarge)
+            val nearest = chase?.nearestM
+            Text(
+                when {
+                    gpsLost -> "GPS signal lost"
+                    chase?.caught == true -> "Caught!"
+                    nearest != null -> "Nearest zombie: ${nearest.toInt()} m"
+                    else -> "Waiting for GPS..."
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxWidth().weight(1f))
         }
+
+        // Bottom HUD matching the design
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (isPaused) {
+                OutlinedButton(
+                    onClick = onStop,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                ) {
+                    Text("Stop")
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .background(Color(0xFFF2F2F2))
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Left: 3 heart icons
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val activeHearts = if (chase?.caught == true) 0 else 3
+                        repeat(3) { index ->
+                            HeartPulseIcon(
+                                active = index < activeHearts,
+                                modifier = Modifier
+                                    .size(30.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(68.dp))
+
+                    // Right: Distance + Runner icon
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatDistance(distanceM),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF1C1C1C),
+                        )
+                        RunnerIcon(
+                            modifier = Modifier.size(24.dp),
+                            tint = Color(0xFF1C1C1C),
+                        )
+                    }
+                }
+
+                // Center overlapping red Pause / Resume circle button
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFC62828))
+                        .border(3.dp, Color(0xFF8E1616), CircleShape)
+                        .clickable {
+                            if (isPaused) onResume() else onPause()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isPaused) {
+                        Canvas(modifier = Modifier.size(26.dp)) {
+                            val path = Path().apply {
+                                moveTo(size.width * 0.22f, size.height * 0.15f)
+                                lineTo(size.width * 0.88f, size.height * 0.5f)
+                                lineTo(size.width * 0.22f, size.height * 0.85f)
+                                close()
+                            }
+                            drawPath(path = path, color = Color.White)
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(6.dp)
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color.White),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(6.dp)
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color.White),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeartPulseIcon(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val heartColor = if (active) Color(0xFFD9534F) else Color(0xFFBDBDBD)
+
+    Icon(
+        imageVector = Icons.Filled.Favorite,
+        contentDescription = null,
+        tint = heartColor,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun RunnerIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Black,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.4.dp.toPx()
+
+        drawCircle(
+            color = tint,
+            radius = w * 0.11f,
+            center = Offset(w * 0.64f, h * 0.20f),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.60f, h * 0.31f),
+            end = Offset(w * 0.46f, h * 0.56f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.56f, h * 0.36f),
+            end = Offset(w * 0.76f, h * 0.45f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.56f, h * 0.36f),
+            end = Offset(w * 0.38f, h * 0.44f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.46f, h * 0.56f),
+            end = Offset(w * 0.68f, h * 0.68f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.68f, h * 0.68f),
+            end = Offset(w * 0.74f, h * 0.88f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.46f, h * 0.56f),
+            end = Offset(w * 0.28f, h * 0.72f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.28f, h * 0.72f),
+            end = Offset(w * 0.18f, h * 0.88f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
     }
 }
 
@@ -101,6 +318,7 @@ private fun ChaseView(runner: Fix?, zombies: List<Zombie>, modifier: Modifier, v
             }
             // Screen y grows downwards, so north is minus.
             val position = Offset(centre.x + (east * pxPerM).toFloat(), centre.y - (north * pxPerM).toFloat())
+
             drawCircle(ZombieRed, radius = 18f, center = position)
         }
         drawCircle(runnerColor, radius = 22f, center = centre)

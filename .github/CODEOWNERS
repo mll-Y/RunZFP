@@ -28,6 +28,8 @@
 /core/src/main/kotlin/com/runz/core/ChaseEngine.kt       @Rqibr @denz-maker26
 /core/src/main/kotlin/com/runz/core/RunRepository.kt     @Rqibr @didzis66
 /core/src/main/kotlin/com/runz/core/Leaderboard.kt       @Rqibr @didzis66
+# Not an interface, but it holds the score rule for each game mode, which is Denzel's.
+/core/src/main/kotlin/com/runz/core/GameMode.kt          @Rqibr @denz-maker26
 
 # Privacy: the privacy/ module, the DPIA and the consent text in docs/privacy/,
 # and the privacy and security tests in any module's "privacy" folder.

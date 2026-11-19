@@ -57,4 +57,10 @@ interface ChaseEngine {
 
     /** The run goes on again. */
     fun resume()
+
+    /**
+     * The run is over (the last life, or the runner stopped). A chase that learns from the run does that here.
+     * Called once, after the last fix.
+     */
+    fun end() {}
 }

@@ -1,40 +1,32 @@
 package com.runz.core
 
 /**
- * What the leaderboard is ranked by (FR-15). Which one a game mode uses is still open (Denzel's game modes,
- * Divs's server), so the app can show any of the three.
- */
-enum class Score {
-    /** The longest time survived first. */
-    TimeSurvived,
-
-    /** The runs that escaped first. */
-    Escaped,
-
-    /** The longest distance first. */
-    Distance,
-}
-
-/**
- * One line on the leaderboard. Scores only, never a route or a position (Ellia's rules), and all three scores are
- * always there, whichever one it's ranked by.
+ * One line on a leaderboard, as Divs's server gives it: already ranked, best first.
+ * A display name and a score only, never a route or a position (Ellia's rules).
  *
- * @property nickname set by the runner. Setting it is how the runner agrees to be on the leaderboard
- *  (Rafiq, 17 Nov 2026), so a runner without a nickname isn't on it.
- * @property timeSurvivedS running time in seconds, without pauses, the same as RunSummary.durationS.
+ * @property displayName set by the runner. Setting it is how the runner agrees to be on the leaderboard
+ *  (Rafiq, 17 Nov 2026), so a runner without one isn't on it.
+ * @property score the number for this board's game mode, worked out on the phone (see [GameMode]).
  */
 data class LeaderboardEntry(
-    val nickname: String,
-    val timeSurvivedS: Long,
-    val escaped: Boolean,
-    val distanceM: Double,
+    val rank: Int,
+    val displayName: String,
+    val score: Long,
 )
 
-/** The leaderboard on the server. Owner: Divs. Until his endpoint is ready, the app uses FakeLeaderboard (app/). */
+/**
+ * The leaderboards on Divs's server (FR-15): one board per game mode, with one score per player on each.
+ * Owners: Raf and Divs. Until the app talks to the server, it uses FakeLeaderboard (app/).
+ *
+ * Both calls may throw when the server can't be reached, for example without the VPN.
+ */
 interface Leaderboard {
+    /** The best [limit] entries on [mode]'s board, in the server's order. */
+    suspend fun top(mode: GameMode, limit: Int): List<LeaderboardEntry>
+
     /**
-     * The best [limit] entries ranked by [score], best first. The server decides the order.
-     * May throw when the server can't be reached (for example without the VPN), and the screen then says so.
+     * Sends [score] to [mode]'s board under [displayName]. The server keeps each player's best score per game mode,
+     * so every finished run can be sent without checking whether it's a new best.
      */
-    suspend fun top(score: Score, limit: Int): List<LeaderboardEntry>
+    suspend fun submit(displayName: String, score: Long, mode: GameMode)
 }

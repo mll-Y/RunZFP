@@ -2,9 +2,9 @@ package com.runz.leaderboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.runz.core.GameMode
 import com.runz.core.Leaderboard
 import com.runz.core.LeaderboardEntry
-import com.runz.core.Score
 import com.runz.run.RunParts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -13,48 +13,48 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** What the leaderboard screen shows. Each state says which [score] it's ranked by, for the screen's tabs. */
+/** What the leaderboard screen shows. Each state says which game mode's board it is, for the screen's tabs. */
 sealed interface LeaderboardState {
-    val score: Score
+    val mode: GameMode
 
-    data class Loading(override val score: Score) : LeaderboardState
-    data class Loaded(override val score: Score, val entries: List<LeaderboardEntry>) : LeaderboardState
+    data class Loading(override val mode: GameMode) : LeaderboardState
+    data class Loaded(override val mode: GameMode, val entries: List<LeaderboardEntry>) : LeaderboardState
 
     /** The leaderboard couldn't be loaded, for example without the VPN. The screen can offer to try again. */
-    data class Failed(override val score: Score) : LeaderboardState
+    data class Failed(override val mode: GameMode) : LeaderboardState
 }
 
 /**
- * What the leaderboard screen talks to (FR-15). It opens ranked by time survived, Rafiq's guess for endless
- * survival. Which [Leaderboard] it uses (a fake for now) is in RunParts.
+ * What the leaderboard screen talks to (FR-15). There is one board per game mode, so the screen's tabs are
+ * game modes; the MVP has one, endless. Which [Leaderboard] it uses (a fake for now) is in RunParts.
  */
 class LeaderboardViewModel(private val leaderboard: Leaderboard = RunParts.leaderboard()) : ViewModel() {
-    private val _state = MutableStateFlow<LeaderboardState>(LeaderboardState.Loading(FIRST_SCORE))
+    private val _state = MutableStateFlow<LeaderboardState>(LeaderboardState.Loading(FIRST_MODE))
     val state: StateFlow<LeaderboardState> = _state.asStateFlow()
 
     private var loading: Job? = null
 
     init {
-        show(FIRST_SCORE)
+        show(FIRST_MODE)
     }
 
-    /** Loads the leaderboard ranked by [score]. Also what "try again" calls. Only the latest [score] is shown. */
-    fun show(score: Score) {
+    /** Loads [mode]'s board. Also what "try again" calls. Only the latest load is shown. */
+    fun show(mode: GameMode) {
         loading?.cancel()
-        _state.value = LeaderboardState.Loading(score)
+        _state.value = LeaderboardState.Loading(mode)
         loading = viewModelScope.launch {
             _state.value = try {
-                LeaderboardState.Loaded(score, leaderboard.top(score, LIMIT))
+                LeaderboardState.Loaded(mode, leaderboard.top(mode, LIMIT))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                LeaderboardState.Failed(score)
+                LeaderboardState.Failed(mode)
             }
         }
     }
 
     companion object {
-        val FIRST_SCORE = Score.TimeSurvived
+        val FIRST_MODE = GameMode.Endless
         const val LIMIT = 10
     }
 }

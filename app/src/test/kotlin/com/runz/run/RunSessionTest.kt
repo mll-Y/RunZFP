@@ -2,6 +2,7 @@ package com.runz.run
 
 import com.runz.chase.SimpleChaseEngine
 import com.runz.core.RunState
+import com.runz.core.RunSummary
 import com.runz.data.InMemoryRunRepository
 import com.runz.location.gpx.GpxPlaybackSource
 import com.runz.location.gpx.SampleRoutes
@@ -70,6 +71,21 @@ class RunSessionTest {
         assertEquals(RunState.Finished, shown.state)
         assertEquals(shown.summary, repository.all().single())
         assertEquals(60L, shown.summary!!.durationS)
+    }
+
+    @Test
+    fun eachFinishedRunIsHandedOnOnceForTheLeaderboard() = runTest {
+        val finished = mutableListOf<RunSummary>()
+        val session = RunSession(backgroundScope, InMemoryRunRepository(), onFinished = { finished += it })
+
+        startRun(session, serviceScope())
+        advanceTimeBy(60_500)
+        assertTrue(finished.isEmpty()) // not while the run is going
+        session.stop()
+        session.stop() // a second Stop doesn't hand it on again
+        runCurrent()
+
+        assertEquals(listOf(session.snapshot.value.summary), finished)
     }
 
     @Test
