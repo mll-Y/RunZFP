@@ -1,0 +1,42 @@
+# DPIA
+
+A DPIA (data protection impact assessment) is a written check of the app's privacy risks, done before people use it. Owner: Ilias.
+
+It sits next to the code on purpose. When a pull request changes what data the app keeps or sends, it can update this file too, and Ilias reviews it.
+
+## Do we need one
+
+The Dutch regulator, the Autoriteit Persoonsgegevens (AP), lists the processing that always needs a DPIA. Item 12 on that list is "Grootschalige verwerking en/of stelselmatige monitoring van locatiegegevens" (large-scale processing or systematic monitoring of location data). Source: [Besluit lijst verwerkingen DPIA verplicht](https://wetten.overheid.nl/BWBR0042812/2019-11-27).
+
+Our research (finding P8) says it isn't required for a student prototype tested by a few people, and that it comes first if the app is ever published for anyone to download. Whether RunZ is "large-scale" is a judgement call.
+
+If the school gives us a DPIA template, use its headings. The four parts below are what the GDPR asks a DPIA to contain (Article 35(7)).
+
+## 1. What the app does with personal data, and why
+
+Which data, where it comes from, where it goes, how long it's kept, and who can see it.
+
+From the code so far (check each one):
+
+- GPS positions are kept in memory during a run only. The route on the map is gone at Reset (`RunSnapshot.route` in `app/.../run/RunController.kt`).
+- Tracking ends with the run, because `RunService` ends itself at Stop (NFR-05).
+- What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. For now it's in memory only (`InMemoryRunRepository` in `data/`).
+- Map tile requests go to OpenFreeMap. They show OpenFreeMap the phone's IP address and the area on screen (`docs/decisions.md`, "The map").
+
+## 2. Is all of it needed
+
+For each piece of data: why the game needs it, and whether less would do.
+
+## 3. The risks for the runner
+
+What could go wrong for the runner, how likely it is, and how bad it would be.
+
+## 4. What we do about each risk
+
+Each measure, and where it is in the code, so a reviewer can check it.
+
+Already in the code (check each one):
+
+- A run summary has no field that could hold positions (`data/src/test/.../privacy/RunSummaryHasNoRouteTest.kt`).
+- The app's data is never backed up or copied to a new phone (`docs/decisions.md`, "No backups").
+- MapLibre, the map library, sends no usage data, and the Wi-Fi permission it asks for is removed (`docs/decisions.md`, "The map").

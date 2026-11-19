@@ -50,7 +50,8 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 | [`chase/`](chase/) | Denzel | `SimpleChaseEngine`, a fake chase, and example trace tests | No |
 | [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy. Also the theme | Yes |
 | [`data/`](data/) | Divs | `InMemoryRunRepository`, a fake that keeps summaries in memory only | Yes |
-| [`data/src/test/.../privacy/`](data/src/test/kotlin/com/runz/data/privacy/) | Ellia | One example privacy test (a run summary has no field for positions) | No |
+| [`data/src/test/.../privacy/`](data/src/test/kotlin/com/runz/data/privacy/) | Ilias | One example privacy test (a run summary has no field for positions) | No |
+| [`privacy/`](privacy/) | Ilias | Consent: what the runner agreed to, as a draft with a fake. Not used by the app yet. The DPIA and the consent text are in [`docs/privacy/`](docs/privacy/) | No |
 
 Each folder has its own `README.md` with its files, what they do, and how to run only its tests. GitHub shows it when you open the folder.
 
@@ -122,6 +123,7 @@ Every version number is in `gradle/libs.versions.toml`, except Gradle's own, whi
 - **Map:** MapLibre with OpenStreetMap data, in `map/` (decided 17 Nov 2026). The map pictures come from OpenFreeMap for now; who serves them is still open. Berk's Run and Summary screens still need a slot to show it, so in the app the Run screen still draws the runner in the middle and the zombies as red dots. To see the map now, use the debug preview (`map/README.md`).
 - **GPS:** `GpsLocationSource` and its filter are done (see `location/README.md`), but `RunParts` still plays the sample route until the dry run on a real phone (Raf and Anatoli). The app asks for precise location before a run (FR-19), and each run goes on in `RunService` with the screen off (NFR-04).
 - **The chase:** all numbers in `SimpleChaseEngine` (2 m/s, 20 m catch zone, 80 m start distance) are placeholders, not design decisions.
+- **Consent and the DPIA:** Ilias's card, in `privacy/` and `docs/privacy/`. The app doesn't ask for consent yet. Who does which part is in `privacy/README.md`.
 - **Accounts:** not in the skeleton. The backlog puts "create an account" at Highest, but the plan puts user accounts out of scope. This is still open.
 
 Requirement IDs in code comments (FR-01 to FR-23, NFR-01 to NFR-12) refer to the group's requirements and MoSCoW list (v2).

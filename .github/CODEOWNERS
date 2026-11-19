@@ -29,5 +29,6 @@
 /core/src/main/kotlin/com/runz/core/RunRepository.kt     @Rqibr @didzis66
 /core/src/main/kotlin/com/runz/core/Leaderboard.kt       @Rqibr @didzis66
 
-# Privacy and security tests, in any module's "privacy" folder (data now, app later).
+# Privacy: the privacy/ module, the DPIA and the consent text in docs/privacy/,
+# and the privacy and security tests in any module's "privacy" folder.
 **/privacy/             @iliasraziq2269
