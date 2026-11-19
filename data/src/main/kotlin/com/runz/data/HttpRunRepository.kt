@@ -2,6 +2,7 @@ package com.runz.data
 
 import com.runz.core.RunRepository
 import com.runz.core.RunSummary
+import com.runz.core.paceSecondsPerKm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -11,6 +12,8 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * HttpRunRepository:
@@ -23,12 +26,13 @@ import java.net.URL
  *
  * MINIMIZED TELEMETRY (Ellia's Rule & PR-01, PR-02):
  * Transmits only: runId, startedAt, durationSeconds, distanceMeters, avgPaceSecondsPerKm, clientAppVersion.
+ * The pace comes from core's Pace, so the phone and the server use one formula.
  * Leaves out: caloriesKcal (requires body weight -> sensitive health data) and activeMinutes (redundant).
  * Never transmits or stores GPS coordinates or routes.
  */
 class HttpRunRepository(
     private val localFallback: InMemoryRunRepository = InMemoryRunRepository(),
-    private val config: ServerConfig = ServerConfig
+    private val baseUrl: String = ServerConfig.BASE_URL,
 ) : RunRepository {
 
     private val mutex = Mutex()
@@ -46,12 +50,12 @@ class HttpRunRepository(
         // 2. Attempt sending to Divs's server over the network
         withContext(Dispatchers.IO) {
             try {
-                val url = URL("${config.baseUrl}/runs")
+                val url = URL("$baseUrl/runs")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                    setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
                     // runId is used as Idempotency-Key to eliminate duplicate database rows (AT-04)
                     setRequestProperty("Idempotency-Key", summary.runId)
                     connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
@@ -59,23 +63,7 @@ class HttpRunRepository(
                     doOutput = true
                 }
 
-                // Calculate average pace in seconds per km (0 if distance is 0)
-                val avgPace = if (summary.distanceM > 0) {
-                    ((summary.durationS.toDouble() / (summary.distanceM / 1000.0))).toInt()
-                } else 0
-
-                val payload = """
-                    {
-                        "runId": "${summary.runId}",
-                        "startedAt": ${summary.startedAtMs},
-                        "durationSeconds": ${summary.durationS},
-                        "distanceMeters": ${summary.distanceM},
-                        "avgPaceSecondsPerKm": $avgPace,
-                        "clientAppVersion": "1.0.0"
-                    }
-                """.trimIndent()
-
-                OutputStreamWriter(conn.outputStream).use { it.write(payload); it.flush() }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload(summary)); it.flush() }
 
                 val status = conn.responseCode
                 if (status !in 200..204) {
@@ -90,13 +78,33 @@ class HttpRunRepository(
         }
     }
 
+    internal companion object {
+        /**
+         * The run as Divs's server takes it. startedAt in the server's own format (ISO 8601 in UTC, whole seconds,
+         * like its demo runs). Average pace in seconds per km from core's Pace (0 if there is no distance or time).
+         */
+        fun payload(summary: RunSummary): String {
+            val startedAt = Instant.ofEpochMilli(summary.startedAtMs).truncatedTo(ChronoUnit.SECONDS).toString()
+            return """
+                {
+                    "runId": ${Json.string(summary.runId)},
+                    "startedAt": ${Json.string(startedAt)},
+                    "durationSeconds": ${summary.durationS},
+                    "distanceMeters": ${summary.distanceM},
+                    "avgPaceSecondsPerKm": ${summary.paceSecondsPerKm ?: 0},
+                    "clientAppVersion": "1.0.0"
+                }
+            """.trimIndent()
+        }
+    }
+
     override suspend fun all(): List<RunSummary> = withContext(Dispatchers.IO) {
         try {
-            val url = URL("${config.baseUrl}/runs")
+            val url = URL("$baseUrl/runs")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
@@ -120,11 +128,11 @@ class HttpRunRepository(
 
         // 2. Request physical deletion on Divs's server (AT-10, AT-11 - Ellia's Rule)
         try {
-            val url = URL("${config.baseUrl}/runs/$runId")
+            val url = URL("$baseUrl/runs/$runId")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "DELETE"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_DEVICE_ID, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }

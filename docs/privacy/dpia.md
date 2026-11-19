@@ -20,7 +20,7 @@ From the code so far (check each one):
 
 - GPS positions are kept in memory during a run only. The route on the map is gone at Reset (`RunSnapshot.route` in `app/.../run/RunController.kt`).
 - Tracking ends with the run, because `RunService` ends itself at Stop (NFR-05).
-- What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. For now it's in memory only (`InMemoryRunRepository` in `data/`).
+- What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. It's kept in memory on the phone and sent to Divs's server (`HttpRunRepository` in `data/`): `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm` and `clientAppVersion`.
 - Map tile requests go to OpenFreeMap. They show OpenFreeMap the phone's IP address and the area on screen (`docs/decisions.md`, "The map").
 
 ## 2. Is all of it needed

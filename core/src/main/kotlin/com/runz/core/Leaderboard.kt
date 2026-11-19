@@ -16,7 +16,7 @@ data class LeaderboardEntry(
 
 /**
  * The leaderboards on Divs's server (FR-15): one board per game mode, with one score per player on each.
- * Owners: Raf and Divs. Until the app talks to the server, it uses FakeLeaderboard (app/).
+ * Owners: Raf and Divs. The app uses HttpLeaderboard (data/), which talks to the server.
  *
  * Both calls may throw when the server can't be reached, for example without the VPN.
  */

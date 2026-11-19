@@ -6,6 +6,7 @@ package com.runz.core
  * There is no route in here, on purpose: the project plan says GPS routes are never uploaded or stored
  * (Ellia's tests check this, NFR-06).
  *
+ * @property runId a random ID for this run, so the server never keeps it twice and one run can be deleted.
  * @property durationS running time in seconds, without pauses.
  */
 data class RunSummary(
@@ -17,7 +18,7 @@ data class RunSummary(
     val zombiesEscaped: Int,
 )
 
-/** Where run summaries are kept. Owner: Divs. The skeleton's version is InMemoryRunRepository in the data module. */
+/** Where run summaries are kept. Owner: Divs. The app uses HttpRunRepository (data/), which sends each run to the server. */
 interface RunRepository {
     suspend fun save(summary: RunSummary)
     suspend fun all(): List<RunSummary>
