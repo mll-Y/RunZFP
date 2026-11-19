@@ -1,0 +1,45 @@
+package com.runz.map
+
+import com.runz.core.Fix
+
+/**
+ * Where the map looks. Plain Kotlin with no Android code, so it can be tested on a laptop (MapCameraTest).
+ */
+object MapCamera {
+    /** Where the map starts when there is no runner yet: the whole of the Netherlands. */
+    const val START_LAT = 52.2
+    const val START_LON = 5.3
+    const val START_ZOOM = 6.5
+
+    /**
+     * The smallest area the summary zooms to, in degrees (about 200 m), so a very short route isn't shown at the
+     * closest zoom.
+     */
+    const val MIN_SPAN_DEG = 0.002
+
+    /** The edges of an area: south and north are latitudes, west and east longitudes. */
+    data class Bounds(val south: Double, val west: Double, val north: Double, val east: Double)
+
+    /**
+     * The area around the whole [route], for the summary, at least [MIN_SPAN_DEG] wide and high.
+     * Null when there is no route to show.
+     */
+    fun bounds(route: List<Fix>): Bounds? {
+        if (route.isEmpty()) return null
+        var south = route.minOf { it.lat }
+        var north = route.maxOf { it.lat }
+        var west = route.minOf { it.lon }
+        var east = route.maxOf { it.lon }
+        if (north - south < MIN_SPAN_DEG) {
+            val middle = (north + south) / 2
+            south = middle - MIN_SPAN_DEG / 2
+            north = middle + MIN_SPAN_DEG / 2
+        }
+        if (east - west < MIN_SPAN_DEG) {
+            val middle = (east + west) / 2
+            west = middle - MIN_SPAN_DEG / 2
+            east = middle + MIN_SPAN_DEG / 2
+        }
+        return Bounds(south, west, north, east)
+    }
+}

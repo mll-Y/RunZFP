@@ -42,11 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runz.ui.theme.RunZTheme
 
+/**
+ * @param createMap the map in the Create Game box (FR-01), filled in by the app with RunMap from map/.
+ */
 @Composable
 fun HomeScreen(
     onStart: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    createMap: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val cardDark = Color(0xFF1E2229)
     val customBackground = Color(0xFF151515)
@@ -259,7 +263,8 @@ fun HomeScreen(
                 onStartRun = {
                     showCreateDialog = false
                     onStart()
-                }
+                },
+                map = createMap,
             )
         }
     }

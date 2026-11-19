@@ -120,7 +120,7 @@ Every version number is in `gradle/libs.versions.toml`, except Gradle's own, whi
 
 ## Open points
 
-- **Map:** MapLibre with OpenStreetMap data, in `map/` (decided 17 Nov 2026). The map pictures come from OpenFreeMap for now; who serves them is still open. Berk's Run and Summary screens still need a slot to show it, so in the app the Run screen still draws the runner in the middle and the zombies as red dots. To see the map now, use the debug preview (`map/README.md`).
+- **Map:** MapLibre with OpenStreetMap data, in `map/` (decided 17 Nov 2026). The map pictures come from OpenFreeMap for now; who serves them is still open. Since 19 Nov 2026 the app shows it in Berk's screens: the Create Game box, the Run screen (the zombies as red dots around the runner) and the route on the Summary.
 - **GPS:** the app uses `GpsLocationSource` and its filter since 19 Nov 2026 (see `location/README.md`). Still to do: a run outside on a real phone. The app asks for precise location before a run (FR-19), and each run goes on in `RunService` with the screen off (NFR-04).
 - **The chase:** Denzel's endless mode, ported to Kotlin from his prototype (`chase/README.md`). His Distance and Supply run modes aren't ported yet. What the zombies learn is kept in a file on the phone between runs (`docs/decisions.md`, "The chase").
 - **Consent and the DPIA:** Ilias's card, in `privacy/` and `docs/privacy/`. The app doesn't ask for consent yet. Who does which part is in `privacy/README.md`.

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,11 +33,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.runz.ui.theme.RunZTheme
 
+/**
+ * @param map a map for the map box (FR-01), filled in by the app with RunMap from map/. Without one (in the
+ *  preview), the box shows a placeholder.
+ */
 @Composable
 fun CreateScreen(
     onDismiss: () -> Unit,
     onStartRun: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         CreateScreenContent(
@@ -45,7 +51,8 @@ fun CreateScreen(
                 onDismiss()
                 onStartRun()
             },
-            modifier = modifier
+            modifier = modifier,
+            map = map,
         )
     }
 }
@@ -54,7 +61,8 @@ fun CreateScreen(
 fun CreateScreenContent(
     onDismiss: () -> Unit,
     onStartRun: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val dialogBackground = Color(0xFFD9D9D9)
     val cardBackground = Color(0xFFE6E6E6)
@@ -75,7 +83,7 @@ fun CreateScreenContent(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // 1. Map Placeholder Box (Slightly taller map area)
+            // 1. Map Box (Slightly taller map area)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -84,12 +92,16 @@ fun CreateScreenContent(
                     .background(Color(0xFFC4C4C4)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Map Placeholder",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.DarkGray
-                )
+                if (map != null) {
+                    map(Modifier.fillMaxSize())
+                } else {
+                    Text(
+                        text = "Map Placeholder",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.DarkGray
+                    )
+                }
             }
 
             // 2. Gamemode Dropdown Box (Text & triangle moved to the right, tint removed)
