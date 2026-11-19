@@ -27,6 +27,7 @@
 /core/src/main/kotlin/com/runz/core/LocationSource.kt    @Rqibr @mll-Y
 /core/src/main/kotlin/com/runz/core/ChaseEngine.kt       @Rqibr @denz-maker26
 /core/src/main/kotlin/com/runz/core/RunRepository.kt     @Rqibr @didzis66
+/core/src/main/kotlin/com/runz/core/Leaderboard.kt       @Rqibr @didzis66
 
 # Privacy and security tests, in any module's "privacy" folder (data now, app later).
 **/privacy/             @iliasraziq2269
