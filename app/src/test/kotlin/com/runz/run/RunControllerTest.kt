@@ -1,6 +1,9 @@
 package com.runz.run
 
+import com.runz.chase.ChaseModel
 import com.runz.chase.SimpleChaseEngine
+import com.runz.chase.ZombieChaseEngine
+import com.runz.core.ChaseEngine
 import com.runz.core.RunState
 import com.runz.data.InMemoryRunRepository
 import com.runz.location.gpx.GpxPlaybackSource
@@ -53,6 +56,46 @@ class RunControllerTest {
         assertEquals(897.0, saved.distanceM, 1.0)
         assertTrue(saved.escaped) // 3 m/s outruns the fake zombies' 2 m/s
         assertEquals(3, saved.zombiesEscaped)
+    }
+
+    @Test
+    fun theChaseHearsOnceThatTheRunIsOver() = runTest {
+        val chase = CountingChase()
+        val run = RunController(GpxPlaybackSource(route, backgroundScope), chase, InMemoryRunRepository(), backgroundScope)
+
+        run.start()
+        advanceTimeBy(10_500)
+        assertEquals(0, chase.ends)
+        run.stop()
+        run.stop() // a second Stop doesn't end it again
+        runCurrent()
+        assertEquals(1, chase.ends)
+    }
+
+    @Test
+    fun denzelsChaseRunsTheSampleRouteAndLearnsFromItAtTheEnd() = runTest {
+        val learned = mutableListOf<ChaseModel>()
+        val chase = ZombieChaseEngine(random = { 0.5 }, onEnd = { learned += it })
+        val run = RunController(GpxPlaybackSource(route, backgroundScope), chase, InMemoryRunRepository(), backgroundScope)
+
+        run.start()
+        advanceTimeBy(300_000) // the whole 5-minute route at 3 m/s
+        val chaseState = run.snapshot.value.chase!!
+        assertEquals(4, chaseState.zombies.size) // one at the start, then one more every 90 s
+        assertTrue(chaseState.livesLeft in 0..3)
+
+        run.stop()
+        runCurrent()
+        assertEquals(1, learned.single().predictor.runs)
+    }
+
+    /** The fake chase, counting how often it hears that the run is over. */
+    private class CountingChase(private val inner: ChaseEngine = SimpleChaseEngine()) : ChaseEngine by inner {
+        var ends = 0
+
+        override fun end() {
+            ends++
+        }
     }
 
     @Test

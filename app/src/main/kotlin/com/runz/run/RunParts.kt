@@ -1,35 +1,38 @@
 package com.runz.run
 
 import android.content.Context
-import com.runz.chase.SimpleChaseEngine
+import com.runz.chase.ZombieChaseEngine
 import com.runz.core.ChaseEngine
 import com.runz.core.Leaderboard
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
 import com.runz.data.InMemoryRunRepository
 import com.runz.leaderboard.FakeLeaderboard
-import com.runz.location.gpx.GpxPlaybackSource
-import com.runz.location.gpx.SampleRoutes
+import com.runz.location.gps.GpsLocationSource
 import kotlinx.coroutines.CoroutineScope
+import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * The wiring: which LocationSource, ChaseEngine, RunRepository and Leaderboard the app uses.
- * When someone's real part is ready, it gets plugged in here. For now these are all fakes,
- * so the app runs without GPS, without a chase design, without a database and without a server.
+ * When someone's real part is ready, it gets plugged in here. The GPS (Anatoli) and the chase (Denzel's endless mode)
+ * are the real ones. Storage and the leaderboard are still fakes, so the app runs without the server.
  */
 object RunParts {
     /**
      * A new location source for one run. RunService calls this with its own [context] and a [scope] that ends
      * with the run, which is what GpsLocationSource needs (Anatoli, 17 Nov).
      */
-    fun locationSource(@Suppress("UNUSED_PARAMETER") context: Context, scope: CoroutineScope): LocationSource =
-        // TODO(Raf, Anatoli): switch to GpsLocationSource(context, scope) after the dry run together.
-        GpxPlaybackSource(SampleRoutes.load(), scope)
+    fun locationSource(context: Context, scope: CoroutineScope): LocationSource = GpsLocationSource(context, scope)
 
-    /** A new chase for one run. */
-    fun chaseEngine(): ChaseEngine =
-        // TODO(Denzel): the real chase.
-        SimpleChaseEngine()
+    /**
+     * A new chase for one run: Denzel's endless mode. It starts from what the zombies learned on earlier runs,
+     * and when the run ends it hands back what it learned, which is kept on the phone for the next run.
+     */
+    fun chaseEngine(context: Context): ChaseEngine {
+        val learned = ChaseModelFile(File(context.filesDir, "chase-model.txt"))
+        return ZombieChaseEngine(model = learned.load(), onEnd = { model -> thread(name = "save-chase-model") { learned.save(model) } })
+    }
 
     /** One for the whole app, so summaries are kept from run to run. */
     fun repository(): RunRepository =

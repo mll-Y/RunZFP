@@ -15,9 +15,10 @@ import kotlin.math.sin
  * Three zombies start [spawnDistanceM] behind the start point (south, south-east and south-west)
  * and walk straight at the runner at a fixed speed.
  *
- * All numbers here are placeholders, not design decisions.
+ * All numbers here are placeholders, not design decisions. The app uses [ZombieChaseEngine], Denzel's endless mode;
+ * this one stays for tests that need a simple chase.
  *
- * TODO(Denzel): replace with the real chase. From the requirements (v2) and the project plan:
+ * What the real chase covers, from the requirements (v2) and the project plan:
  *  - the chase state machine and safe limits; logic stays explainable and on the phone (FR-08)
  *  - FR-04: a zombie moves faster the further away it is
  *  - FR-09, FR-10: more zombies over time, from different directions

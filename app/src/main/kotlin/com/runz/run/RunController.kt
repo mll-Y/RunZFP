@@ -137,11 +137,12 @@ class RunController(
         return true
     }
 
-    /** Ends the run: location tracking stops (NFR-05), and the summary is made and saved. */
+    /** Ends the run: location tracking stops (NFR-05), the chase hears it's over, and the summary is made and saved. */
     private fun finish(escaped: Boolean) {
         source.stop()
         listening?.cancel()
         listening = null
+        chase.end()
         val current = _snapshot.value
         val summary = RunSummary(
             startedAtMs = startedAtMs,

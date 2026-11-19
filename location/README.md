@@ -7,7 +7,7 @@ Where the runner's position comes from. Both folders implement `LocationSource` 
 | [`gps/`](gps/) | [`GpsLocationSource.kt`](gps/src/main/kotlin/com/runz/location/gps/GpsLocationSource.kt): the real phone GPS, cleaned up by the GPS filter | Yes |
 | [`gpx/`](gpx/) | The fake GPS. [`GpxReader.kt`](gpx/src/main/kotlin/com/runz/location/gpx/GpxReader.kt) reads a GPX file (the common file format for a recorded route). [`GpxPlaybackSource.kt`](gpx/src/main/kotlin/com/runz/location/gpx/GpxPlaybackSource.kt) plays it back as if the runner were moving. [`SampleRoutes.kt`](gpx/src/main/kotlin/com/runz/location/gpx/SampleRoutes.kt) loads the made-up sample route | No |
 
-The app still plays the sample route until `RunParts` is switched to `GpsLocationSource` (with Raf, after a dry run). How to play a route in a test or on the emulator is in the root `README.md`, "Play a GPX route".
+The app uses `GpsLocationSource` since 19 Nov 2026. The fake GPS is still used by the tests and the map preview. How to play a route in a test or on the emulator is in the root `README.md`, "Play a GPX route".
 
 Files in `gps/`:
 
