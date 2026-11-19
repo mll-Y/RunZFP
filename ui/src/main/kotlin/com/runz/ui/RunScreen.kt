@@ -49,12 +49,13 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * Placeholder Run screen: the runner in the middle and the zombies as red dots around them (FR-01, FR-05),
+ * Run screen: the zombies as red dots on a map around the runner (FR-01, FR-05), the lives left as hearts (FR-07),
  * with Pause/Resume and Stop.
  *
- * There is no map yet: which map to use is still open.
- * TODO(Berk): the real Run screen (map, readable markers,
- * an easy-to-reach pause button, sound and vibration cues, NFR-03, FR-18). Map integration is Raf's (project plan).
+ * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
+ *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
+ *
+ * TODO(Berk): readable markers, sound and vibration cues (NFR-03, FR-18). Keep the map slot.
  */
 @Composable
 fun RunScreen(
@@ -68,6 +69,7 @@ fun RunScreen(
     onResume: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val isPaused = state == RunState.Paused
 
@@ -93,7 +95,8 @@ fun RunScreen(
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
-            ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxWidth().weight(1f))
+            val mapArea = Modifier.fillMaxWidth().weight(1f)
+            if (map != null) map(mapArea) else ChaseView(runner, chase?.zombies.orEmpty(), mapArea)
         }
 
         // Bottom HUD matching the design
@@ -133,8 +136,8 @@ fun RunScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val activeHearts = if (chase?.caught == true) 0 else 3
-                        repeat(3) { index ->
+                        val activeHearts = redHearts(chase)
+                        repeat(HEARTS) { index ->
                             HeartPulseIcon(
                                 active = index < activeHearts,
                                 modifier = Modifier
@@ -212,6 +215,14 @@ fun RunScreen(
         }
     }
 }
+
+private const val HEARTS = 3
+
+/**
+ * FR-07: how many hearts are red, which is the lives the runner still has (Denzel: 3, one less after each catch).
+ * Before the first fix there is no chase yet, so all hearts are red.
+ */
+internal fun redHearts(chase: ChaseState?): Int = (chase?.livesLeft ?: HEARTS).coerceIn(0, HEARTS)
 
 @Composable
 private fun HeartPulseIcon(

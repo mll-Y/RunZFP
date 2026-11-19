@@ -18,7 +18,7 @@ import com.runz.run.RunController
 
 /**
  * Debug builds only: the map with a fake run (the made-up sample route, four times as fast), so the map can be
- * checked on the emulator before Berk's screens have their map slot. No location permission is needed, because
+ * checked on the emulator without a run or GPS. No location permission is needed, because
  * the positions come from the sample route, not the GPS.
  *
  * Open it with: adb shell am start -n com.runz/.MapPreviewActivity

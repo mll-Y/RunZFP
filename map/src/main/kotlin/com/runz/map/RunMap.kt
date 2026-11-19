@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -17,9 +19,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.runz.core.Fix
 import com.runz.core.Zombie
 import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -49,13 +54,17 @@ private const val ROUTE = "route"
 /** How close the map starts: about a few streets around the runner. */
 private const val ZOOM = 16.0
 
+/** The space around the route on the summary, in dp, so the line doesn't touch the edges. */
+private const val FIT_PADDING_DP = 24
+
 /**
- * The map during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the route
- * so far as a line. While [followRunner] is on, the map moves along with the runner.
+ * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
+ * route so far as a line. While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
+ * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
  *
- * The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle, the
- * runner's direction cone) can replace the layers below. Berk adds a map slot to his Run and Summary screens, and
- * app/RunZApp.kt then passes RunMap into it.
+ * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
+ * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
+ * the runner's direction cone) can replace the layers below.
  *
  * The OpenStreetMap credit ("© OpenStreetMap contributors"), which its licence requires, is shown by MapLibre's
  * own credit button in the bottom corner. Keep it switched on, and keep the map inside the screen's safe area (for
@@ -68,14 +77,22 @@ fun RunMap(
     route: List<Fix>,
     modifier: Modifier = Modifier,
     followRunner: Boolean = true,
+    fitRoute: Boolean = false,
 ) {
     val context = LocalContext.current
     val mapView = remember {
         MapLibre.getInstance(context)
-        MapView(context).apply { onCreate(null) }
+        // Start where the runner is, or else on the whole country, so the map doesn't flash the whole world first.
+        val start = if (runner != null) {
+            CameraPosition.Builder().target(LatLng(runner.lat, runner.lon)).zoom(ZOOM).build()
+        } else {
+            CameraPosition.Builder().target(LatLng(MapCamera.START_LAT, MapCamera.START_LON)).zoom(MapCamera.START_ZOOM).build()
+        }
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start)).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var centred by remember { mutableStateOf(false) }
+    val fitPaddingPx = with(LocalDensity.current) { FIT_PADDING_DP.dp.roundToPx() }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -114,7 +131,11 @@ fun RunMap(
         style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(MapGeoJson.route(route))
         style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(zombies))
         style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(runner))
-        if (runner != null && followRunner) {
+        val area = if (fitRoute) MapCamera.bounds(route) else null
+        if (area != null) {
+            val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
+            loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPaddingPx))
+        } else if (runner != null && followRunner) {
             val update = CameraUpdateFactory.newLatLngZoom(LatLng(runner.lat, runner.lon), ZOOM)
             if (centred) loaded.easeCamera(update) else loaded.moveCamera(update)
             centred = true

@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.sp
 import com.runz.core.RunSummary
 import com.runz.ui.theme.RunZTheme
 
+/**
+ * @param map the run's route on a map (FR-01), filled in by the app with RunMap from map/. The route is in memory
+ *  only and never part of [summary]. Without one (in the preview), the box shows a placeholder.
+ */
 @Composable
 fun SummaryScreen(
     summary: RunSummary,
@@ -39,6 +43,7 @@ fun SummaryScreen(
     modifier: Modifier = Modifier,
     onPlayAgain: () -> Unit = {},
     onShareRunData: () -> Unit = {},
+    map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)
@@ -59,7 +64,7 @@ fun SummaryScreen(
             .border(1.dp, borderColor),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Top Map Summary Placeholder
+        // 1. Top Map Summary
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -68,12 +73,16 @@ fun SummaryScreen(
                 .border(2.dp, borderColor),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Route Map Placeholder",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.LightGray
-            )
+            if (map != null) {
+                map(Modifier.fillMaxSize())
+            } else {
+                Text(
+                    text = "Route Map Placeholder",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.LightGray
+                )
+            }
         }
 
         // Main Content Section

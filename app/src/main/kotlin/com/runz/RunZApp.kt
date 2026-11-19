@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.map.RunMap
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
 import com.runz.ui.HomeScreen
@@ -51,14 +52,16 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
     Surface(Modifier.fillMaxSize()) {
         val modifier = Modifier.safeDrawingPadding()
         when (screen) {
+            // FR-01: the map in Berk's screens. ui/ only has the slots, so it doesn't need the map library.
+            // Before a run there is no position yet, so the Create Game box shows the whole country.
             Screen.Home -> HomeScreen(
                 onStart = startRun,
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
+                createMap = { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) },
             )
             Screen.Settings -> SettingsScreen(onBack = { settingsOpen = false }, modifier = modifier)
-            // TODO(Berk): give RunScreen and SummaryScreen an optional map slot. This file then passes
-            //  RunMap (map/) into it, with snapshot.runner, snapshot.chase?.zombies and snapshot.route.
+            // The zombies as red dots around the runner, with the route so far.
             Screen.Run -> RunScreen(
                 state = snapshot.state,
                 runner = snapshot.runner,
@@ -70,9 +73,32 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 onResume = viewModel::resume,
                 onStop = viewModel::stop,
                 modifier = modifier,
+                map = { area ->
+                    RunMap(
+                        runner = snapshot.runner,
+                        zombies = snapshot.chase?.zombies.orEmpty(),
+                        route = snapshot.route,
+                        modifier = area,
+                    )
+                },
             )
+            // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
             Screen.Summary -> snapshot.summary?.let {
-                SummaryScreen(summary = it, onDone = viewModel::reset, modifier = modifier)
+                SummaryScreen(
+                    summary = it,
+                    onDone = viewModel::reset,
+                    modifier = modifier,
+                    map = { area ->
+                        RunMap(
+                            runner = snapshot.route.lastOrNull(),
+                            zombies = emptyList(),
+                            route = snapshot.route,
+                            modifier = area,
+                            followRunner = false,
+                            fitRoute = true,
+                        )
+                    },
+                )
             }
         }
     }
