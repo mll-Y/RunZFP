@@ -1,0 +1,149 @@
+package com.runz.chase
+
+import com.runz.core.ChaseOutcome
+import com.runz.core.ChaseState
+import com.runz.core.Difficulty
+import com.runz.core.Fix
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Denzel's endless rules, played on a laptop with made-up runs (one fix a second). */
+class ZombieChaseEngineTest {
+    /** A made-up runner: moves [kmh] in direction [bearing] for [seconds], one fix a second. */
+    private class Runner(var lat: Double = 51.4416, var lon: Double = 5.4697) {
+        var t = 0L
+
+        fun fix(kmh: Double = 0.0, accuracyM: Float = 8f) = Fix(lat, lon, accuracyM, (kmh / 3.6).toFloat(), t)
+
+        fun move(engine: ZombieChaseEngine, bearing: Double, kmh: Double, seconds: Int): List<ChaseState> =
+            List(seconds) {
+                val p = ChaseGeo.destination(lat, lon, bearing, kmh / 3.6)
+                lat = p.lat
+                lon = p.lon
+                t += 1000
+                engine.onFix(fix(kmh))
+            }
+
+        fun stand(engine: ZombieChaseEngine, seconds: Int) = move(engine, 0.0, 0.0, seconds)
+    }
+
+    private fun startedEngine(runner: Runner, seed: Int = 1, onEnd: (ChaseModel) -> Unit = {}): ZombieChaseEngine {
+        val engine = ZombieChaseEngine(random = mulberry32(seed), onEnd = onEnd)
+        val first = runner.fix()
+        engine.start(first, Difficulty.Normal)
+        engine.onFix(first)
+        return engine
+    }
+
+    @Test
+    fun aRunnerWhoStandsStillIsNeverCaughtAndMoreZombiesComeOverTime() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        val states = runner.stand(engine, 20 * 60)
+
+        assertEquals(1, states[88].zombies.size) // one at the start
+        assertEquals(2, states[90].zombies.size) // one more after 90 s
+        assertEquals(12, states.last().zombies.size) // up to 12
+        assertTrue(states.none { it.caught })
+        assertEquals(3, states.last().livesLeft)
+        assertTrue(states.drop(60).all { it.nearestM!! >= 34.9 }) // they hold 35 m away
+    }
+
+    @Test
+    fun aSlowWalkerIsCaughtThreeTimesWithGraceInBetweenAndThenTheChaseIsOver() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        val states = runner.move(engine, 135.0, 4.0, 40 * 60)
+
+        val catches = states.indices.filter { states[it].caught }
+        assertEquals(3, catches.size)
+        catches.zipWithNext { a, b -> assertTrue("20 s of grace after a catch", b - a >= 20) }
+        assertEquals(listOf(2, 1, 0), catches.map { states[it].livesLeft })
+        assertEquals(ChaseOutcome.OutOfLives, states[catches.last()].outcome) // endless: only the last life ends it
+        assertTrue(states.take(catches.last()).all { it.outcome == null })
+    }
+
+    @Test
+    fun onABikeTheChaseFreezesAndGoesOnAtRunningSpeed() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        runner.move(engine, 90.0, 10.0, 60)
+
+        val bike = runner.move(engine, 90.0, 30.0, 20)
+        assertFalse(bike[1].frozen) // not after a moment
+        assertTrue(bike.last().frozen) // after a few seconds above 22 km/h (FR-21)
+        assertEquals(bike[bike.size - 2].zombies, bike.last().zombies) // frozen zombies don't move
+
+        val jog = runner.move(engine, 90.0, 10.0, 20)
+        assertFalse(jog.last().frozen) // back below 18 km/h for a few seconds
+    }
+
+    @Test
+    fun aGpsJumpIsIgnoredUntilItSettlesThenZombiesComeFromAroundTheNewSpot() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        val before = runner.stand(engine, 30).last()
+
+        val far = ChaseGeo.destination(runner.lat, runner.lon, 90.0, 2_000.0)
+        runner.lat = far.lat
+        runner.lon = far.lon
+        val jumped = runner.stand(engine, 4)
+        assertEquals(before.zombies, jumped[0].zombies) // the first fix over there is ignored
+        assertEquals(before.zombies, jumped[2].zombies) // the 3rd in a row moves the runner, but isn't used yet
+
+        // Then the zombies 2 km away are gone and new ones come from 80 to 200 m around the runner.
+        val after = jumped[3]
+        assertTrue(after.zombies.none { old -> before.zombies.any { it.id == old.id } })
+        assertTrue(after.zombies.all { ChaseGeo.distanceM(runner.lat, runner.lon, it.lat, it.lon) in 79.0..201.0 })
+    }
+
+    @Test
+    fun afterAPauseTheZombiesDontLeapAhead() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        val before = runner.move(engine, 90.0, 9.0, 120).last()
+
+        engine.pause()
+        runner.t += 5 * 60_000L // five minutes later, a bit farther on
+        engine.resume()
+        val back = runner.move(engine, 90.0, 9.0, 2)
+
+        assertEquals(before.zombies, back[0].zombies) // the first fix after the pause only puts the runner there
+        assertNotEquals(before.zombies, back[1].zombies) // then they move again
+    }
+
+    @Test
+    fun endHandsBackWhatTheZombiesLearnedOnce() {
+        val learned = mutableListOf<ChaseModel>()
+        val runner = Runner()
+        val engine = startedEngine(runner, onEnd = { learned += it })
+        runner.move(engine, 90.0, 10.0, 120)
+
+        engine.end()
+        engine.end() // a second call does nothing
+        assertEquals(1, learned.size)
+        assertEquals(1, learned.single().predictor.runs)
+        assertTrue(learned.single().predictor.cells.isNotEmpty())
+
+        // The next chase starts from it.
+        assertEquals(1, ZombieChaseEngine(model = learned.single()).model().predictor.runs)
+    }
+
+    @Test
+    fun beforeStartThereIsNoChase() {
+        val state = ZombieChaseEngine().onFix(Runner().fix())
+        assertTrue(state.zombies.isEmpty())
+        assertNull(state.nearestM)
+    }
+
+    @Test
+    fun theTrainedQTableComesWithTheApp() {
+        val table = QTable.bundled()
+        assertEquals(160, table.rows.size)
+        assertTrue(table.rows.all { it.size == 5 })
+    }
+}

@@ -55,7 +55,7 @@ class RunService : Service() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = (application as RunZApplication).session.startRun(
             source = RunParts.locationSource(this, scope),
-            chase = RunParts.chaseEngine(),
+            chase = RunParts.chaseEngine(this),
             runScope = scope,
         )
         if (controller == null) { // there is already a run: nothing for this service to do

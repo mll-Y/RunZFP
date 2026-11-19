@@ -4,12 +4,18 @@ The chase: where the zombies are and how they move toward the runner. It impleme
 
 | File | What it does |
 |---|---|
-| [`SimpleChaseEngine.kt`](src/main/kotlin/com/runz/chase/SimpleChaseEngine.kt) | A fake chase: three zombies walk straight at the runner at 2 m/s. All its numbers are placeholders |
+| [`ZombieChaseEngine.kt`](src/main/kotlin/com/runz/chase/ZombieChaseEngine.kt) | The real chase: Denzel's endless mode, ported from his prototype's `ChaseManager`. Spawning, speeds, catches and lives, the safe limits, and what the run's state shows |
+| [`ZombieAgent.kt`](src/main/kotlin/com/runz/chase/ZombieAgent.kt) | One zombie: Idle, Aggro, Search and Retreat, with a one-line `why` for each decision (FR-08) |
+| [`PathPredictor.kt`](src/main/kotlin/com/runz/chase/PathPredictor.kt), [`TacticBandit.kt`](src/main/kotlin/com/runz/chase/TacticBandit.kt), [`QPolicy.kt`](src/main/kotlin/com/runz/chase/QPolicy.kt) | The AI: where the runner is likely to go, which tactic works on this runner, and the trained Q-table (a copy of the prototype's `qtable.json` is in `src/main/resources`) |
+| [`ChaseModel.kt`](src/main/kotlin/com/runz/chase/ChaseModel.kt), [`ChaseModelText.kt`](src/main/kotlin/com/runz/chase/ChaseModelText.kt) | What the zombies learned, handed back at the end of a run, and the plain text it's kept as on the phone |
+| [`ChaseTuning.kt`](src/main/kotlin/com/runz/chase/ChaseTuning.kt), [`ChaseGeo.kt`](src/main/kotlin/com/runz/chase/ChaseGeo.kt) | The prototype's numbers and geo maths, as they are |
+| [`PrototypeParityTest.kt`](src/test/kotlin/com/runz/chase/PrototypeParityTest.kt) | Plays a 19-minute run through the prototype and the port with the same random numbers: they must do exactly the same. The trace comes from [`prototype/parity/make-endless-trace.js`](prototype/parity/make-endless-trace.js) |
+| [`SimpleChaseEngine.kt`](src/main/kotlin/com/runz/chase/SimpleChaseEngine.kt) | The skeleton's fake chase, kept for tests: three zombies walk straight at the runner at 2 m/s. All its numbers are placeholders |
 | [`SimpleChaseEngineTest.kt`](src/test/kotlin/com/runz/chase/SimpleChaseEngineTest.kt) | Tests for the fake |
 | [`TracePlaybackExampleTest.kt`](src/test/kotlin/com/runz/chase/TracePlaybackExampleTest.kt) | Plays the sample route through the chase, fix by fix. An example to copy for trace tests |
 | [`prototype/zombie-ai-js/`](prototype/zombie-ai-js/) | Denzel's JavaScript prototype of the chase, with its own tests: route prediction, tactics, the difficulty levels, and the Endless and Supply run modes. A reference for porting to Kotlin. Gradle doesn't build or test it |
 
-What the real chase has to do, with the requirement IDs, is in the comment at the top of `SimpleChaseEngine.kt`.
+What the real chase covers, with the requirement IDs, is in the comments at the top of `ZombieChaseEngine.kt` and `SimpleChaseEngine.kt`. After a change to the prototype's endless mode, make the trace again with `node chase/prototype/parity/make-endless-trace.js` (from the repository root) and port the change until `PrototypeParityTest` passes.
 
 The prototype's tests run with Node.js. Run them from inside its folder, because `test-combined.js` reads `qtable.json` from the current folder (and `train-rl.js` writes it there):
 

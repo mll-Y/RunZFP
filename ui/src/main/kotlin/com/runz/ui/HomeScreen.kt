@@ -33,7 +33,7 @@ fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("RunZ", style = MaterialTheme.typography.displayMedium)
-        Text("Placeholder screen. Runs use a sample route (fake GPS) for now.")
+        Text("Placeholder screen. Runs use the phone's GPS.")
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(72.dp)) {
             Text("Start run", style = MaterialTheme.typography.titleLarge)
         }

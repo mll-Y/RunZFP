@@ -97,6 +97,23 @@ Divs's server keeps the run summaries and, later, the leaderboard. Address (Divs
 | Speed | Never stored. Worked out from pace wherever it's shown: 3600 ÷ pace | Rafiq's advice (17 Nov 2026): one number can't disagree with itself, and it fits Ellia's rule to collect only what the game needs. No distance or no time means no pace, and speed shows as 0 |
 | Who writes the sending | Divs, in `data/` (Rafiq, 17 Nov 2026) | Raf adds the pace function and the http setting, and plugs Divs's code in through `RunParts` |
 
+## The chase
+
+Decided by Rafiq on 19 Nov 2026: porting Denzel's chase and switching to the real parts are Raf's card, the game mode first (FR-04, FR-07, FR-08, FR-09, FR-10, FR-21, NFR-09).
+
+| What | Choice | Why |
+|---|---|---|
+| The chase | `ZombieChaseEngine`: Denzel's endless mode, ported from his JavaScript prototype (`chase/prototype/zombie-ai-js/runz-chase-engine.js`) | Endless is the MVP's one game mode |
+| How faithful | Line by line, with his numbers, his maths and his trained Q-table. `PrototypeParityTest` plays a 19-minute run through both with the same random numbers: the same lives, freezes and catches on every fix, and every zombie within 1e-9 degrees (about 0.1 mm) | So the chase in the app is Denzel's design, not a new interpretation of it |
+| Left out for now | His Distance and Supply run modes | Not in the MVP |
+| Difficulty | Endless doesn't use it | Denzel: endless has no difficulty choice, it gets harder the longer you survive |
+| What the zombies learn | Kept between runs in one file on the phone, `chase-model.txt` in the app's private storage: the route predictor's counts per 25 m square and how well each tactic worked. Never sent, and the app has no backups | Rafiq, 19 Nov 2026: stored locally, checked against the privacy rules; decided between Denzel and Ilias |
+| End of a run | `ChaseEngine` has `end()`, called once when the run finishes. `ZombieChaseEngine` learns there and hands the result to the app | The prototype's `end()`. A default that does nothing, so other chases don't change |
+| After a pause | The first fix after a pause only puts the runner where they are now, so the zombies don't leap ahead | The prototype has no pause, so this is the port's addition. The run pauses when the GPS signal is lost too |
+| The GPS | `RunParts` uses `GpsLocationSource`. The sample route stays for tests and the map preview | Checked on the emulator, with the sample route fed into the emulator's GPS |
+
+Still open: a run outside on a real phone. Deleting your data: the routes learning file (`chase-model.txt`) is removed when the app's data is cleared or the app is uninstalled; a "delete my data" button would need to delete it too.
+
 ## The map
 
 Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17 Nov). The code is in `map/`.
