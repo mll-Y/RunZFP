@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android blocks plain http:// by default. Divs's server is plain http, reachable only inside the Fontys VPN,
+     which encrypts the traffic on the way. So plain http is allowed to that one address only; everything else
+     stays https only (docs/decisions.md, "The server").
+     Still open: whether plain http inside the VPN is OK, to discuss with Ellia (Ilias). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.1.51.73</domain>
+    </domain-config>
+</network-security-config>

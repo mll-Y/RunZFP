@@ -17,7 +17,8 @@ The app itself: which screen shows when, which parts are plugged in, and one run
 | [`leaderboard/LeaderboardViewModel.kt`](src/main/kotlin/com/runz/leaderboard/LeaderboardViewModel.kt) | What the leaderboard screen talks to (FR-15): loading, the list, or couldn't load, ranked by the score the runner picks. Opens on time survived |
 | [`leaderboard/FakeLeaderboard.kt`](src/main/kotlin/com/runz/leaderboard/FakeLeaderboard.kt) | A fake leaderboard with made-up runners, until the server has one |
 | [`service/RunService.kt`](src/main/kotlin/com/runz/service/RunService.kt) | The location foreground service (a task with a permanent notification that Android keeps alive). It owns each run: it starts it, keeps it going with the screen off (NFR-04), and ends itself at Stop, so nothing keeps tracking (NFR-05) |
-| [`AndroidManifest.xml`](src/main/AndroidManifest.xml) | The app's permissions (location, foreground service), the application class, its activity and service, and no backups |
+| [`AndroidManifest.xml`](src/main/AndroidManifest.xml) | The app's permissions (location, foreground service, internet), the application class, its activity and service, and no backups |
+| [`res/xml/network_security_config.xml`](src/main/res/xml/network_security_config.xml) | Plain `http://` is allowed to Divs's server only. Everything else stays `https://` only. Why: [`docs/decisions.md`](../docs/decisions.md), "The server" |
 | [`res/xml/data_extraction_rules.xml`](src/main/res/xml/data_extraction_rules.xml), [`res/xml/backup_rules.xml`](src/main/res/xml/backup_rules.xml) | No backups: nothing goes to a cloud backup or to a new phone (Android 12 and newer, and Android 11 and older). Why: [`docs/decisions.md`](../docs/decisions.md), "No backups" |
 
 The screens themselves are in [`ui/`](../ui/). This module only decides which one shows.
