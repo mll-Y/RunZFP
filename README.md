@@ -49,7 +49,7 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 | [`location/gps/`](location/) | Anatoli | `GpsLocationSource`, the real GPS, with `LocationFilter` for bad fixes and a lost signal. Done, not switched on in `RunParts` yet | Yes |
 | [`chase/`](chase/) | Denzel | `SimpleChaseEngine`, a fake chase, and example trace tests | No |
 | [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy. Also the theme | Yes |
-| [`data/`](data/) | Divs | `InMemoryRunRepository`, a fake that keeps summaries in memory only | Yes |
+| [`data/`](data/) | Divs | `HttpRunRepository` and `HttpLeaderboard`, Ilias's code that talks to Divs's server (`ServerConfig` has the address). `InMemoryRunRepository` keeps summaries in memory only, for tests and the map preview | Yes |
 | [`data/src/test/.../privacy/`](data/src/test/kotlin/com/runz/data/privacy/) | Ilias | One example privacy test (a run summary has no field for positions) | No |
 | [`privacy/`](privacy/) | Ilias | Consent: what the runner agreed to, as a draft with a fake. Not used by the app yet. The DPIA and the consent text are in [`docs/privacy/`](docs/privacy/) | No |
 
@@ -74,8 +74,8 @@ LocationSource ──fixes──▶ RunController ──each fix──▶ ChaseE
 |---|---|---|
 | `LocationSource` | `GpsLocationSource` (Anatoli). In the app since 19 Nov 2026 | `GpxPlaybackSource`, for tests and the map preview |
 | `ChaseEngine` | `ZombieChaseEngine`: Denzel's endless mode, ported from his prototype. In the app since 19 Nov 2026 | `SimpleChaseEngine`, for tests: three zombies walk straight at the runner at 2 m/s |
-| `RunRepository` | Divs's database and API | `InMemoryRunRepository` |
-| `Leaderboard` | Divs's server | `FakeLeaderboard` (in `app/`): made-up runners |
+| `RunRepository` | `HttpRunRepository` (Ilias): sends each run to Divs's server and keeps a copy in memory. In the app since 19 Nov 2026 | `InMemoryRunRepository` |
+| `Leaderboard` | `HttpLeaderboard` (Ilias): Divs's server's boards. In the app since 19 Nov 2026 | `FakeLeaderboard` (in `app/`): made-up runners |
 
 `RunSummary` has no route in it, on purpose: the plan says GPS routes are never uploaded or stored.
 

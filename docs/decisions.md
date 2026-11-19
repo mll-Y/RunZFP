@@ -95,7 +95,11 @@ Divs's server keeps the run summaries and, later, the leaderboard. Address (Divs
 | Plain `http://` | Allowed to `10.1.51.73` only, in `app/src/main/res/xml/network_security_config.xml`. Everything else stays `https://` only | Android blocks plain http by default. The server is plain http, but only reachable inside the VPN, which encrypts the traffic on the way. Checked on the emulator over the VPN (17 Nov 2026): the server answers, any other plain http address is still blocked, and without the setting the server is blocked too. **Still open:** whether plain http inside the VPN is OK, to discuss with Ellia (Ilias). Plain http is used for now (Rafiq, 17 Nov 2026) |
 | Pace | Worked out on the phone with `Pace` in `core/`, and sent as `avgPaceSecondsPerKm` | The summary screen needs it right after the run, also without the VPN. One formula, so the phone and the server can't disagree. Rounded to a whole second, like the server's demo runs |
 | Speed | Never stored. Worked out from pace wherever it's shown: 3600 ÷ pace | Rafiq's advice (17 Nov 2026): one number can't disagree with itself, and it fits Ellia's rule to collect only what the game needs. No distance or no time means no pace, and speed shows as 0 |
-| Who writes the sending | Divs, in `data/` (Rafiq, 17 Nov 2026) | Raf adds the pace function and the http setting, and plugs Divs's code in through `RunParts` |
+| Who writes the sending | Ilias, in `data/` (Rafiq, 19 Nov 2026; first Divs, 17 Nov). In since #19 | Raf adds the pace function and the http setting, and plugs the code in through `RunParts` |
+| Address and header | `ServerConfig` in `data/`: `http://10.1.51.73:8000/api/v1`, and `X-User-Ref: demo-device-001` on every request | What Divs gave on 17 Nov 2026. One place to change |
+| What a run sends | `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm`, `clientAppVersion` (Ilias's choice). `startedAt` in the server's own format, ISO 8601 in UTC to the second, like its demo runs | The server checks no fields, so it keeps whatever the app sends. **Still open:** whether `startedAt` is needed (Ellia's rule: only pace, speed and distance) |
+| Without the VPN | A run stays in memory on the phone and the app carries on. A score that can't be sent is dropped | The server is only reachable inside the VPN |
+| JSON | Written and read by a small `Json` in `data/` | No extra library, and the tests run on any laptop (Android's own `org.json` isn't there in unit tests) |
 
 ## The chase
 
@@ -143,9 +147,8 @@ Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's serv
 | What's on it | A display name and a score only, never a route or a position | Ellia's rules |
 | The order | The server's | The app shows the board in the order the server gives it |
 | A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
-| Until the app talks to the server | `FakeLeaderboard` in `app/`, with made-up runners, keeping each player's best like the server | Plugged in through `RunParts`, like the other fakes |
+| Talking to the server | `HttpLeaderboard` in `data/` (Ilias, #19): `POST /leaderboard` with `displayName`, `score` and `gameMode`; `GET /leaderboard?mode=…&limit=…` | `FakeLeaderboard` (`app/`) stays for tests |
 
 Still open:
 - Where the runner sets the display name and where it's kept (Berk). Until then `RunParts.displayName()` gives none, so no score is sent.
-- The code that talks to Divs's server (Ilias). Until then the app uses `FakeLeaderboard`.
 - Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).
