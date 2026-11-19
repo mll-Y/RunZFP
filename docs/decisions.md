@@ -114,13 +114,21 @@ The cost: MapLibre's drawing code adds about 13 MB per kind of phone processor, 
 
 ## The leaderboard
 
-Decided by Rafiq on 17 Nov 2026, before the server has an endpoint for it (FR-15). The app's side is ready, with a fake in its place.
+Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's server (FR-15). The server's side: `POST /api/v1/leaderboard` takes a display name, a score and a game mode, and `GET /api/v1/leaderboard?mode=…` gives a board back, already ranked.
 
 | What | Choice | Why |
 |---|---|---|
-| Ranked by | One of three scores: time survived, escaped or distance (`Score` in `core/Leaderboard.kt`) | Which score a game mode uses is still open (Denzel's game modes, Divs's server). Every entry carries all three, so a choice there doesn't change the app's code |
-| Opens on | Time survived | Rafiq's guess for endless survival. One line: `FIRST_SCORE` in `app/.../LeaderboardViewModel.kt` |
-| Nickname | Set by the runner. Setting it is how the runner agrees to be on the leaderboard | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname. A runner without a nickname isn't on it |
-| What's on it | Scores only, never a route or a position | Ellia's rules |
-| The order | The server's | The app shows the entries in the order the server gives them |
-| Until the server has it | `FakeLeaderboard` in `app/`, with made-up runners | So Berk's leaderboard screen can be built now. Plugged in through `RunParts`, like the other fakes |
+| Boards | One board per game mode (`GameMode` in `core/GameMode.kt`), with one score per player on each | That's how Divs's server keeps them. On 17 Nov the app ranked one board three ways (time survived, escaped or distance); the server's design replaced that |
+| The game mode's name | `endless`, Denzel's `ENDLESS` (in `chase/prototype`) in lower case. The only mode in the MVP | Rafiq: the mode name on the server is just the game mode. One line to change |
+| The score | Worked out on the phone. Endless: time survived in whole seconds, without pauses | Divs's server takes the score as it is. Time survived was Rafiq's guess for endless survival, and it's what Denzel's end-of-run text shows first. Being ready for any of the three still holds: changing it is one line in `RunSummary.score`. The rule is Denzel's, so `GameMode.kt` asks him to review |
+| When a score is sent | At the end of every run, by `ScoreSender` (`app/`) | The server keeps each player's best score per game mode, so the app doesn't check for a new best |
+| Display name | Set by the runner. Setting it is how the runner agrees to be on the leaderboard, so without one nothing is sent | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname |
+| What's on it | A display name and a score only, never a route or a position | Ellia's rules |
+| The order | The server's | The app shows the board in the order the server gives it |
+| A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
+| Until the app talks to the server | `FakeLeaderboard` in `app/`, with made-up runners, keeping each player's best like the server | Plugged in through `RunParts`, like the other fakes |
+
+Still open:
+- Where the runner sets the display name and where it's kept (Berk). Until then `RunParts.displayName()` gives none, so no score is sent.
+- The code that talks to Divs's server (Ilias). Until then the app uses `FakeLeaderboard`.
+- Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).

@@ -42,8 +42,8 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 
 | Folder | Owner | What's in it now | Android code? |
 |---|---|---|---|
-| [`app/`](app/) | Raf | Navigation, the wiring (`RunParts`), the run state machine (`RunStateMachine`), the run itself (`RunController`), the location check before a run, `RunService` (the location foreground service), which keeps each run going with the screen off, and the leaderboard screen's data with a fake leaderboard | Yes |
-| [`core/`](core/) | Raf, with each interface agreed with the owner who implements it (plan: "Define module boundaries and interfaces") | The shared data types and interfaces: `Fix`, `LocationSource`, `ChaseEngine`, `RunSummary`, `RunRepository`, `Leaderboard` | No |
+| [`app/`](app/) | Raf | Navigation, the wiring (`RunParts`), the run state machine (`RunStateMachine`), the run itself (`RunController`), the location check before a run, `RunService` (the location foreground service), which keeps each run going with the screen off, the leaderboard screen's data, and sending a run's score to the leaderboard (a fake leaderboard for now) | Yes |
+| [`core/`](core/) | Raf, with each interface agreed with the owner who implements it (plan: "Define module boundaries and interfaces") | The shared data types and interfaces: `Fix`, `LocationSource`, `ChaseEngine`, `RunSummary`, `RunRepository`, `Leaderboard`, `GameMode` | No |
 | [`location/gpx/`](location/) | Anatoli | `GpxReader`, `GpxPlaybackSource` (the fake GPS that plays a recorded route), and the sample route | No |
 | [`map/`](map/) | Raf | `RunMap`: the map during and after a run (MapLibre with OpenStreetMap data), with the runner, the zombies and the route | Yes |
 | [`location/gps/`](location/) | Anatoli | `GpsLocationSource`, the real GPS, with `LocationFilter` for bad fixes and a lost signal. Done, not switched on in `RunParts` yet | Yes |
