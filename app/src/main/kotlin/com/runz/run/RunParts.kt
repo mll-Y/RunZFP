@@ -42,11 +42,4 @@ object RunParts {
     fun leaderboard(): Leaderboard = serverLeaderboard
 
     private val serverLeaderboard by lazy { HttpLeaderboard() }
-
-    /**
-     * The name the runner shows on the leaderboard, or null when they haven't set one. Then no score is sent:
-     * setting it is the runner's consent to be on the leaderboard (Rafiq, 17 Nov 2026).
-     * TODO(Berk): the name the runner sets on your screen, kept on the phone.
-     */
-    fun displayName(): String? = null
 }

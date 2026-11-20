@@ -6,9 +6,9 @@ The screens and the theme, built with Jetpack Compose (Android's way of building
 |---|---|
 | [`HomeScreen.kt`](src/main/kotlin/com/runz/ui/HomeScreen.kt) | Start a run in one tap, or open the settings |
 | [`RunScreen.kt`](src/main/kotlin/com/runz/ui/RunScreen.kt) | The zombies as red dots on the map around the runner (the app fills the map slot), the lives left as hearts, with Pause, Resume and Stop |
-| [`SummaryScreen.kt`](src/main/kotlin/com/runz/ui/SummaryScreen.kt) | After a run: the route on the map (the app fills the map slot), time, distance, and whether the runner escaped |
-| [`SettingsScreen.kt`](src/main/kotlin/com/runz/ui/SettingsScreen.kt) | Settings and privacy. Ellia decides what it must offer |
-| [`Format.kt`](src/main/kotlin/com/runz/ui/Format.kt) | Turns seconds and metres into text, like "2:05" and "1.23 km" |
+| [`SummaryScreen.kt`](src/main/kotlin/com/runz/ui/SummaryScreen.kt) | After a run: the route on the map (the app fills the map slot), time, distance, the pace per kilometre, the score, and whether the runner escaped. The score is the one the leaderboard gets, and the pace is core's (`Pace`), so they match the server |
+| [`SettingsScreen.kt`](src/main/kotlin/com/runz/ui/SettingsScreen.kt) | Settings and privacy. For now the leaderboard name: type a nickname and Save, or Remove it to stay off the leaderboard. Ellia decides what else it must offer |
+| [`Format.kt`](src/main/kotlin/com/runz/ui/Format.kt) | Turns seconds, metres and pace into text, like "2:05", "1.23 km" and "7:09 /km" |
 | [`theme/Theme.kt`](src/main/kotlin/com/runz/ui/theme/Theme.kt) | Colours and the theme. Zombie dots are red |
 
 Which screen shows when is decided in [`app/`](../app/), in `RunZApp.kt`.

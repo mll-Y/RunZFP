@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
@@ -44,6 +45,9 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val screen = screenFor(snapshot.state, settingsOpen)
+    // The leaderboard name (FR-15), kept on the phone. ScoreSender sends a score only when there is one.
+    val displayNames = (LocalContext.current.applicationContext as RunZApplication).displayNames
+    val displayName by displayNames.name.collectAsStateWithLifecycle()
     // FR-19: Start first checks for precise location, and asks for it if needed.
     val startRun = rememberStartWithLocation(onStart = viewModel::start)
 
@@ -60,7 +64,12 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 modifier = modifier,
                 createMap = { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) },
             )
-            Screen.Settings -> SettingsScreen(onBack = { settingsOpen = false }, modifier = modifier)
+            Screen.Settings -> SettingsScreen(
+                onBack = { settingsOpen = false },
+                modifier = modifier,
+                displayName = displayName,
+                onSaveDisplayName = { displayNames.set(it) },
+            )
             // The zombies as red dots around the runner, with the route so far.
             Screen.Run -> RunScreen(
                 state = snapshot.state,
