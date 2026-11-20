@@ -146,12 +146,14 @@ Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's serv
 | The game mode's name | `endless`, Denzel's `ENDLESS` (in `chase/prototype`) in lower case. The only mode in the MVP | Rafiq: the mode name on the server is just the game mode. One line to change |
 | The score | Worked out on the phone. Endless: time survived in whole seconds, without pauses | Divs's server takes the score as it is. Time survived was Rafiq's guess for endless survival, and it's what Denzel's end-of-run text shows first. Being ready for any of the three still holds: changing it is one line in `RunSummary.score`. The rule is Denzel's, so `GameMode.kt` asks him to review |
 | When a score is sent | At the end of every run, by `ScoreSender` (`app/`) | The server keeps each player's best score per game mode, so the app doesn't check for a new best |
-| Display name | Set by the runner. Setting it is how the runner agrees to be on the leaderboard, so without one nothing is sent | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname |
+| Display name | Set by the runner in Settings, and kept on the phone only (`DisplayNameStore`, the app's private settings file, no backups). Setting it is how the runner agrees to be on the leaderboard, so without one nothing is sent. Remove takes the runner off: no more scores are sent | Rafiq, 17 Nov 2026. Ellia's rules: the leaderboard is optional, under a nickname |
+| The name as it's kept | One line, trimmed, at most 20 characters (`DisplayName.clean` in `core/`). Empty means no name | Divs's server sets no limit. 20 characters fit on one line of a board |
+| The score after a run | The summary shows the score the leaderboard gets (`RunSummary.score`), and the pace per kilometre from core's `Pace` | One score and one pace everywhere: the summary, the leaderboard and the server. The summary had its own score (distance plus 150 per escaped zombie) and showed metres per second |
 | What's on it | A display name and a score only, never a route or a position | Ellia's rules |
 | The order | The server's | The app shows the board in the order the server gives it |
 | A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
 | Talking to the server | `HttpLeaderboard` in `data/` (Ilias, #19): `POST /leaderboard` with `displayName`, `score` and `gameMode`; `GET /leaderboard?mode=…&limit=…` | `FakeLeaderboard` (`app/`) stays for tests |
 
 Still open:
-- Where the runner sets the display name and where it's kept (Berk). Until then `RunParts.displayName()` gives none, so no score is sent.
+- The settings screen's design (Berk) and the name rules (Berk and Ellia: the 20 characters, and the "use a nickname, not your real name" line). Scores already sent stay on the board when the name is removed, until deleting scores is done.
 - Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).

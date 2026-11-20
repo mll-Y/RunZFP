@@ -29,12 +29,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.runz.core.GameMode
 import com.runz.core.RunSummary
+import com.runz.core.paceSecondsPerKm
+import com.runz.core.score
 import com.runz.ui.theme.RunZTheme
 
 /**
  * @param map the run's route on a map (FR-01), filled in by the app with RunMap from map/. The route is in memory
  *  only and never part of [summary]. Without one (in the preview), the box shows a placeholder.
+ * @param mode the game mode the run was played in. The score shown is the one its leaderboard gets.
  */
 @Composable
 fun SummaryScreen(
@@ -44,6 +48,7 @@ fun SummaryScreen(
     onPlayAgain: () -> Unit = {},
     onShareRunData: () -> Unit = {},
     map: (@Composable (Modifier) -> Unit)? = null,
+    mode: GameMode = GameMode.Endless,
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)
@@ -52,10 +57,7 @@ fun SummaryScreen(
     val menuButtonRed = Color(0xFF961E14)
     val borderColor = Color.Black
 
-    // Calculate score & average pace dynamically from RunSummary
-    val calculatedScore = (summary.distanceM.toInt() * 1) + (summary.zombiesEscaped * 150)
-    val avgPaceMs = if (summary.durationS > 0) summary.distanceM / summary.durationS else 0.0
-    val formattedPace = String.format("%.1fm/s", avgPaceMs)
+    val numbers = summaryNumbers(summary, mode)
 
     Column(
         modifier = modifier
@@ -113,7 +115,7 @@ fun SummaryScreen(
                     )
                 )
                 Text(
-                    text = "Your score: $calculatedScore",
+                    text = "Your score: ${numbers.score}",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif,
@@ -149,7 +151,7 @@ fun SummaryScreen(
                     }
 
                     StatItem(
-                        value = formattedPace,
+                        value = numbers.pace,
                         label = "average pace"
                     )
                 }
@@ -246,6 +248,15 @@ fun SummaryScreen(
         }
     }
 }
+
+/**
+ * The summary's score and pace. Both come from core, so they match what the leaderboard and the server get:
+ * the score is [RunSummary.score] for [mode], and the pace is core's seconds per kilometre.
+ */
+internal fun summaryNumbers(summary: RunSummary, mode: GameMode): SummaryNumbers =
+    SummaryNumbers(score = summary.score(mode).toString(), pace = formatPace(summary.paceSecondsPerKm))
+
+internal data class SummaryNumbers(val score: String, val pace: String)
 
 @Composable
 private fun StatItem(

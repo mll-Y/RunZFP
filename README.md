@@ -48,7 +48,7 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 | [`map/`](map/) | Raf | `RunMap`: the map during and after a run (MapLibre with OpenStreetMap data), with the runner, the zombies and the route | Yes |
 | [`location/gps/`](location/) | Anatoli | `GpsLocationSource`, the real GPS, with `LocationFilter` for bad fixes and a lost signal. Done, not switched on in `RunParts` yet | Yes |
 | [`chase/`](chase/) | Denzel | `SimpleChaseEngine`, a fake chase, and example trace tests | No |
-| [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy. Also the theme | Yes |
+| [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy (with the leaderboard name). Also the theme | Yes |
 | [`data/`](data/) | Divs | `HttpRunRepository` and `HttpLeaderboard`, Ilias's code that talks to Divs's server (`ServerConfig` has the address). `InMemoryRunRepository` keeps summaries in memory only, for tests and the map preview | Yes |
 | [`data/src/test/.../privacy/`](data/src/test/kotlin/com/runz/data/privacy/) | Ilias | One example privacy test (a run summary has no field for positions) | No |
 | [`privacy/`](privacy/) | Ilias | Consent: what the runner agreed to, as a draft with a fake. Not used by the app yet. The DPIA and the consent text are in [`docs/privacy/`](docs/privacy/) | No |

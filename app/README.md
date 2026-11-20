@@ -5,7 +5,7 @@ The app itself: which screen shows when, which parts are plugged in, and one run
 | File | What it does |
 |---|---|
 | [`MainActivity.kt`](src/main/kotlin/com/runz/MainActivity.kt) | Opens the app and shows `RunZApp` inside the theme |
-| [`RunZApplication.kt`](src/main/kotlin/com/runz/RunZApplication.kt) | The app process. Holds the one `RunSession` that `RunService` and the screens share |
+| [`RunZApplication.kt`](src/main/kotlin/com/runz/RunZApplication.kt) | The app process. Holds the one `RunSession` that `RunService` and the screens share, and the runner's display name (`DisplayNameStore`) |
 | [`RunZApp.kt`](src/main/kotlin/com/runz/RunZApp.kt) | Navigation: the screen follows the run state (Idle shows Home, Running and Paused show Run, Finished shows Summary) |
 | [`permission/LocationPermission.kt`](src/main/kotlin/com/runz/permission/LocationPermission.kt) | The location check before a run (FR-19): says why, asks Android for precise location, and says what to do if the runner allows only approximate location or none. Placeholder dialogs until Berk's design |
 | [`permission/LocationAccess.kt`](src/main/kotlin/com/runz/permission/LocationAccess.kt) | Reads Android's answer: precise, approximate only, or none |
@@ -18,6 +18,7 @@ The app itself: which screen shows when, which parts are plugged in, and one run
 | [`leaderboard/LeaderboardViewModel.kt`](src/main/kotlin/com/runz/leaderboard/LeaderboardViewModel.kt) | What the leaderboard screen talks to (FR-15): loading, the board, or couldn't load. One board per game mode; opens on endless |
 | [`leaderboard/ScoreSender.kt`](src/main/kotlin/com/runz/leaderboard/ScoreSender.kt) | Sends a finished run's score to the leaderboard, only when the runner has set a display name. A failed send is dropped and never crashes the app |
 | [`leaderboard/FakeLeaderboard.kt`](src/main/kotlin/com/runz/leaderboard/FakeLeaderboard.kt) | A fake leaderboard with made-up runners, for tests. Like the server, it keeps each player's best score |
+| [`leaderboard/DisplayNameStore.kt`](src/main/kotlin/com/runz/leaderboard/DisplayNameStore.kt) | Keeps the display name the runner sets in Settings, on the phone (the app's private settings file, no backups). `ScoreSender` reads it at the end of each run; with no name, no score is sent |
 | [`service/RunService.kt`](src/main/kotlin/com/runz/service/RunService.kt) | The location foreground service (a task with a permanent notification that Android keeps alive). It owns each run: it starts it, keeps it going with the screen off (NFR-04), and ends itself at Stop, so nothing keeps tracking (NFR-05) |
 | [`AndroidManifest.xml`](src/main/AndroidManifest.xml) | The app's permissions (location, foreground service, internet), the application class, its activity and service, and no backups |
 | [`res/xml/network_security_config.xml`](src/main/res/xml/network_security_config.xml) | Plain `http://` is allowed to Divs's server only. Everything else stays `https://` only. Why: [`docs/decisions.md`](../docs/decisions.md), "The server" |
