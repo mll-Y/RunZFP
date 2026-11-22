@@ -1,7 +1,7 @@
 package com.runz.privacy
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class InMemoryConsentStore : ConsentStore {
     private val current = MutableStateFlow(Consent())
 
-    override val consent: Flow<Consent> = current.asStateFlow()
+    override val consent: StateFlow<Consent> = current.asStateFlow()
 
     override suspend fun save(consent: Consent) {
         current.value = consent
