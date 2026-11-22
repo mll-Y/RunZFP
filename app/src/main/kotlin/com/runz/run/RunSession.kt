@@ -3,6 +3,7 @@ package com.runz.run
 import com.runz.core.ChaseEngine
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
+import com.runz.core.RunState
 import com.runz.core.RunSummary
 import com.runz.privacy.ConsentStore
 import com.runz.privacy.canStartRun
