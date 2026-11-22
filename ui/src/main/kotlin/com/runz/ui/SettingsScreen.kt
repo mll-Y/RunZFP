@@ -24,7 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +50,9 @@ fun SettingsScreen(
     displayName: String? = null,
     onSaveDisplayName: (String) -> Unit = {},
 ) {
-    var birthDate by rememberSaveable { mutableStateOf("") }
-    var ageMessage by rememberSaveable { mutableStateOf("") }
-    var typed by rememberSaveable(displayName) { mutableStateOf(displayName.orEmpty()) }
+    var birthDate by remember { mutableStateOf("") }
+    var ageMessage by remember { mutableStateOf("") }
+    var typed by remember(displayName) { mutableStateOf(displayName.orEmpty()) }
     val nameChanged = DisplayName.clean(typed) != displayName
 
     MaterialTheme(colorScheme = blackAndWhiteScheme) {
