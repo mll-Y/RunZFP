@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
 import com.runz.map.RunMap
+import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
 import com.runz.ui.HomeScreen
@@ -43,15 +44,16 @@ fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
 @Composable
 fun RunZApp(viewModel: RunViewModel = viewModel()) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val consent by viewModel.consent.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    val screen = screenFor(snapshot.state, settingsOpen)
+    val screen = if (!consent.onboardingComplete) Screen.Settings else screenFor(snapshot.state, settingsOpen)
     // The leaderboard name (FR-15), kept on the phone. ScoreSender sends a score only when there is one.
     val displayNames = (LocalContext.current.applicationContext as RunZApplication).displayNames
     val displayName by displayNames.name.collectAsStateWithLifecycle()
     // FR-19: Start first checks for precise location, and asks for it if needed.
     val startRun = rememberStartWithLocation(onStart = viewModel::start)
 
-    BackHandler(enabled = screen == Screen.Settings) { settingsOpen = false }
+    BackHandler(enabled = screen == Screen.Settings && consent.onboardingComplete) { settingsOpen = false }
 
     Surface(Modifier.fillMaxSize()) {
         val modifier = Modifier.safeDrawingPadding()
@@ -59,12 +61,23 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
             // FR-01: the map in Berk's screens. ui/ only has the slots, so it doesn't need the map library.
             // Before a run there is no position yet, so the Create Game box shows the whole country.
             Screen.Home -> HomeScreen(
-                onStart = startRun,
+                onStart = { if (consent.canStartRun) startRun() else settingsOpen = true },
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
-                createMap = { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) },
+                createMap = if (consent.useOpenFreeMap) {
+                    { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) }
+                } else null,
             )
             Screen.Settings -> SettingsScreen(
+                consent = consent,
+                onConsentChange = viewModel::updateConsent,
+                onboarding = !consent.onboardingComplete,
+                onContinue = {
+                    if (consent.canStartRun) {
+                        viewModel.updateConsent(consent.copy(onboardingComplete = true))
+                        settingsOpen = false
+                    }
+                },
                 onBack = { settingsOpen = false },
                 modifier = modifier,
                 displayName = displayName,
@@ -82,14 +95,14 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 onResume = viewModel::resume,
                 onStop = viewModel::stop,
                 modifier = modifier,
-                map = { area ->
+                map = if (consent.useOpenFreeMap) { area ->
                     RunMap(
                         runner = snapshot.runner,
                         zombies = snapshot.chase?.zombies.orEmpty(),
                         route = snapshot.route,
                         modifier = area,
                     )
-                },
+                } else null,
             )
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
             Screen.Summary -> snapshot.summary?.let {
@@ -97,7 +110,7 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                     summary = it,
                     onDone = viewModel::reset,
                     modifier = modifier,
-                    map = { area ->
+                    map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.route.lastOrNull(),
                             zombies = emptyList(),
@@ -106,7 +119,7 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                             followRunner = false,
                             fitRoute = true,
                         )
-                    },
+                    } else null,
                 )
             }
         }

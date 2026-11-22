@@ -25,6 +25,7 @@ android {
 
 dependencies {
     api(project(":core"))
+    api(project(":privacy"))
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)
     api(libs.androidx.compose.foundation)

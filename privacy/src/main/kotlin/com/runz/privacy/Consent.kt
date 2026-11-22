@@ -1,23 +1,24 @@
 package com.runz.privacy
 
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * What the runner agreed to. Only yes/no flags are kept, never the birth date (Ilias, 17 Nov 2026).
- * Both start as false, because tick boxes start empty (Ilias's consent rules, 17 Nov 2026).
- *
- * A draft for Ilias to change.
- * TODO(Ilias): decide the flags. One consent for everything, or one for each purpose, for example location during
- *  a run, keeping run summaries, the map provider (it sees the phone's IP address and the area on screen) and the
- *  leaderboard.
- * TODO(Ilias): the age check. The birth date is checked on the phone and thrown away (Ilias, 17 Nov 2026).
+ * Only choices are retained, never a birth date. All choices default to false.
  */
 data class Consent(
-    /** Old enough for the app. 16 or older in Ilias's rules. The age is still a group question (NFR-08). */
+    /** Runner confirmed they are at least 16 after entering a date of birth, which is immediately discarded. */
     val oldEnough: Boolean = false,
-    /** Agreed to the consent text (docs/privacy/consent-text.md). */
+    /** Necessary location processing in memory while a run is active. */
     val agreed: Boolean = false,
+    /** Optional run history: keep summaries locally and send them to the RunZ server. */
+    val saveRunHistory: Boolean = false,
+    /** Optional map tiles from OpenFreeMap, which receives the device IP and visible map area. */
+    val useOpenFreeMap: Boolean = false,
+    /** Set after the runner reviews the first-launch consent page and continues. */
+    val onboardingComplete: Boolean = false,
 )
+
+val Consent.canStartRun: Boolean get() = oldEnough && agreed
 
 /**
  * Keeps the runner's consent, for as long as the app is installed (Ilias, 17 Nov 2026).
@@ -28,7 +29,7 @@ data class Consent(
  */
 interface ConsentStore {
     /** The current consent, and each change to it. The app watches it, so a run can stop at once. */
-    val consent: Flow<Consent>
+    val consent: StateFlow<Consent>
 
     /** Saves the runner's choice. Withdrawing is the same call with the flag set back to false. */
     suspend fun save(consent: Consent)

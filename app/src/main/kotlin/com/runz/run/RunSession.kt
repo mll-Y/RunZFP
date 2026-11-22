@@ -4,6 +4,8 @@ import com.runz.core.ChaseEngine
 import com.runz.core.LocationSource
 import com.runz.core.RunRepository
 import com.runz.core.RunSummary
+import com.runz.privacy.ConsentStore
+import com.runz.privacy.canStartRun
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ class RunSession(
     private val scope: CoroutineScope,
     val repository: RunRepository,
     private val onFinished: (RunSummary) -> Unit = {},
+    private val consentStore: ConsentStore? = null,
 ) {
     private val _snapshot = MutableStateFlow(RunSnapshot())
 
@@ -37,11 +40,28 @@ class RunSession(
     private var run: RunController? = null
     private var showing: Job? = null
 
+    init {
+        consentStore?.let { store ->
+            scope.launch {
+                store.consent.collect { consent ->
+                    if ((!consent.onboardingComplete || !consent.canStartRun) &&
+                        run?.snapshot?.value?.state in listOf(RunState.Running, RunState.Paused)
+                    ) {
+                        run?.stop()
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Starts a new run. RunService calls this: it makes [source] and [runScope], and ends them when the run ends.
      * Returns null if there is already a run, still going or still showing its summary.
      */
     fun startRun(source: LocationSource, chase: ChaseEngine, runScope: CoroutineScope): RunController? {
+        if (consentStore != null &&
+            (!consentStore.consent.value.onboardingComplete || !consentStore.consent.value.canStartRun)
+        ) return null
         if (run != null) return null
         val controller = RunController(source, chase, repository, runScope, saveScope = scope, onFinished = onFinished)
         run = controller

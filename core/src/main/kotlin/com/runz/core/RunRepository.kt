@@ -23,4 +23,9 @@ interface RunRepository {
     suspend fun save(summary: RunSummary)
     suspend fun all(): List<RunSummary>
     suspend fun delete(runId: String)
+
+    /** Removes every saved summary when the runner withdraws history consent. */
+    suspend fun deleteAll() {
+        all().forEach { delete(it.runId) }
+    }
 }

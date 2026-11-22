@@ -6,8 +6,8 @@ Ilias's documents are in [`docs/privacy/`](../docs/privacy/): the DPIA and the c
 
 | File | What it does |
 |---|---|
-| [`Consent.kt`](src/main/kotlin/com/runz/privacy/Consent.kt) | `Consent` (the yes/no flags, which start as no) and `ConsentStore` (keeps them). A draft for Ilias to change |
-| [`InMemoryConsentStore.kt`](src/main/kotlin/com/runz/privacy/InMemoryConsentStore.kt) | A fake `ConsentStore`: keeps consent in memory only, so it's gone when the app closes |
+| [`Consent.kt`](src/main/kotlin/com/runz/privacy/Consent.kt) | `Consent` (age confirmation, in-run location, run history and OpenFreeMap choices) and `ConsentStore` |
+| [`InMemoryConsentStore.kt`](src/main/kotlin/com/runz/privacy/InMemoryConsentStore.kt) | A fake `ConsentStore` for tests |
 | [`ConsentStartsEmptyTest.kt`](src/test/kotlin/com/runz/privacy/ConsentStartsEmptyTest.kt) | One example test: nothing is agreed before the runner chooses, and a withdrawal is saved |
 
 ## Who does what for consent
@@ -21,7 +21,7 @@ Consent touches four folders. The rules are Ilias's, and the other three parts f
 | Keeping consent on the phone: the real `ConsentStore` | Divs | `data/` |
 | No run without consent, and tracking stops as soon as consent is withdrawn | Raf | `app/` (`RunController`, `RunService`) |
 
-Nothing in the app uses this module yet. Once Ilias, Raf and Divs agree on `ConsentStore`, Raf wires it in `app/.../run/RunParts.kt`.
+The app uses `PreferencesConsentStore` in `data/` for on-device choices. `RunZApp` gates starting a run, `RunSession` stops an active run when age or location consent is withdrawn, and `ConsentAwareRunRepository` saves or sends summaries only when history is opted in. Withdrawing history requests deletion of saved summaries.
 
 Older comments call Ilias "Ellia". To find all of Ilias's places, search for both names:
 
