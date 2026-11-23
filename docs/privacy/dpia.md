@@ -20,9 +20,9 @@ From the code so far (check each one):
 
 - GPS positions are kept in memory during a run only. The route on the map is gone at Reset (`RunSnapshot.route` in `app/.../run/RunController.kt`).
 - Tracking ends with the run, because `RunService` ends itself at Stop (NFR-05).
-- What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. It's kept in memory on the phone and sent to Divs's server (`HttpRunRepository` in `data/`): `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm` and `clientAppVersion`.
+- What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. It is kept in memory on the phone and sent to Divs's server only when the runner opts in to run history (`ConsentAwareRunRepository`): `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm` and `clientAppVersion`.
 - The display name, if the runner sets one in Settings, is kept on the phone (`DisplayNameStore` in `app/`, the app's private settings file, no backups). At the end of each run it's sent to Divs's leaderboard with the score and the game mode, and nothing else (`ScoreSender`, `HttpLeaderboard` in `data/`). Without a name, nothing is sent.
-- Map tile requests go to OpenFreeMap. They show OpenFreeMap the phone's IP address and the area on screen (`docs/decisions.md`, "The map").
+- Map tile requests go to OpenFreeMap only when the runner opts in to map use. They show OpenFreeMap the phone's IP address and the area on screen (`docs/decisions.md`, "The map").
 
 ## 2. Is all of it needed
 
@@ -39,5 +39,9 @@ Each measure, and where it is in the code, so a reviewer can check it.
 Already in the code (check each one):
 
 - A run summary has no field that could hold positions (`data/src/test/.../privacy/RunSummaryHasNoRouteTest.kt`).
+- `ConsentAwareRunRepository` gates summary saves and reads on the runner's history choice. Turning that choice off deletes summaries known to the current repository instance. The prototype server uses a shared demo device ID, so it cannot safely enumerate all records belonging to one runner; per-runner server identity and complete remote deletion remain open before release.
+- `PreferencesConsentStore` saves only yes/no choices. The birth date is checked on the phone and discarded.
+- `ConsentAwareRunRepository` gates summary saves and reads on the runner's history choice. Turning that choice off deletes summaries known to the current repository instance. The prototype server uses a shared demo device ID, so it cannot safely enumerate all records belonging to one runner; per-runner server identity and complete remote deletion remain open before release.
+- `PreferencesConsentStore` saves only yes/no choices. The birth date is checked on the phone and discarded.
 - The app's data is never backed up or copied to a new phone (`docs/decisions.md`, "No backups").
 - MapLibre, the map library, sends no usage data, and the Wi-Fi permission it asks for is removed (`docs/decisions.md`, "The map").

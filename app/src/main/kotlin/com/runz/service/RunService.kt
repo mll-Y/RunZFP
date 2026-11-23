@@ -114,6 +114,9 @@ class RunService : Service() {
          * because the service can't start without it.
          */
         fun start(context: Context): Boolean {
+            val consentAllowsRun = (context.applicationContext as? RunZApplication)
+                ?.consentStore?.consent?.value?.let { it.onboardingComplete && it.oldEnough && it.agreed } == true
+            if (!consentAllowsRun) return false
             val precise = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
             if (!precise) return false

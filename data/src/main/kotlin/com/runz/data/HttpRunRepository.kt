@@ -145,4 +145,15 @@ class HttpRunRepository(
             System.err.println("Could not delete run on server (offline/VPN): ${e.message}")
         }
     }
+
+    override suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        val ids = linkedSetOf<String>()
+        // The prototype server currently uses one shared demo device ID. Never enumerate and delete every
+        // record returned for that ID; delete only run IDs this repository instance actually submitted.
+        mutex.withLock { ids += localRuns.map { it.runId } }
+        // Delete known server records one by one; also clears the on-device in-memory history.
+        ids.forEach { delete(it) }
+        mutex.withLock { localRuns.clear() }
+        localFallback.deleteAll()
+    }
 }

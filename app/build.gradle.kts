@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":location:gps"))
     implementation(project(":chase"))
     implementation(project(":data"))
+    implementation(project(":privacy"))
     implementation(project(":ui"))
     implementation(project(":map"))
 

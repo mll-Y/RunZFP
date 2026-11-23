@@ -20,6 +20,7 @@ android {
 
 dependencies {
     api(project(":core"))
+    api(project(":privacy"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

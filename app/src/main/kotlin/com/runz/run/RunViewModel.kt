@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.runz.RunZApplication
 import com.runz.core.RunState
+import com.runz.privacy.Consent
+import com.runz.privacy.canStartRun
 import com.runz.service.RunService
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,10 +18,17 @@ class RunViewModel(application: Application) : AndroidViewModel(application) {
     private val session = (application as RunZApplication).session
 
     val snapshot: StateFlow<RunSnapshot> = session.snapshot
+    val consent: StateFlow<Consent> = (application as RunZApplication).consentStore.consent
+
+    fun updateConsent(consent: Consent) {
+        (getApplication<RunZApplication>()).updateConsent(consent)
+    }
 
     /** Call only after the location check (FR-19): RunService can't start without precise location. */
     fun start() {
-        if (session.snapshot.value.state == RunState.Idle) RunService.start(getApplication())
+        if (consent.value.onboardingComplete && consent.value.canStartRun && session.snapshot.value.state == RunState.Idle) {
+            RunService.start(getApplication())
+        }
     }
 
     fun pause() { session.pause() }

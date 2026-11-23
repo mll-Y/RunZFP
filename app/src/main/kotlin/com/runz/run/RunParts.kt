@@ -9,6 +9,7 @@ import com.runz.core.RunRepository
 import com.runz.data.HttpLeaderboard
 import com.runz.data.HttpRunRepository
 import com.runz.location.gps.GpsLocationSource
+import com.runz.privacy.ConsentStore
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
 import kotlin.concurrent.thread
@@ -42,4 +43,7 @@ object RunParts {
     fun leaderboard(): Leaderboard = serverLeaderboard
 
     private val serverLeaderboard by lazy { HttpLeaderboard() }
+    /** Wrap summary reads and saves in the runner's history choice. */
+    fun historyRepository(repository: RunRepository, consentStore: ConsentStore): RunRepository =
+        ConsentAwareRunRepository(repository, consentStore)
 }
