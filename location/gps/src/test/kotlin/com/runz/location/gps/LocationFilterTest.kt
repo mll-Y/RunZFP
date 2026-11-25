@@ -79,13 +79,13 @@ class LocationFilterTest {
     @Test
     fun fixAtTheAccuracyLimitPasses() {
         warmUp()
-        assertEquals(1, send(fix(4_000, accuracyM = 25f)).size)
+        assertEquals(1, send(fix(4_000, accuracyM = 40f)).size)
     }
 
     @Test
     fun inaccurateFixIsDropped() {
         warmUp()
-        assertTrue(send(fix(4_000, accuracyM = 26f)).isEmpty())
+        assertTrue(send(fix(4_000, accuracyM = 41f)).isEmpty())
     }
 
     @Test

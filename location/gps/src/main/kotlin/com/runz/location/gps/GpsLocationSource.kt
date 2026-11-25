@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
@@ -22,7 +24,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /**
- * The real phone GPS. Gets a position every second and runs it through LocationFilter.
+ * The real phone location. Gets a position every second and runs it through LocationFilter.
+ * Uses GPS and also wifi and phone masts like Google Maps does, so it works inside a building too.
  * Uses the normal Android LocationManager so we dont need Google play services.
  * Needs precise location (FR-19) and only tracks between start() and stop() (NFR-05).
  *
@@ -45,12 +48,19 @@ class GpsLocationSource(
     // so changing the phone clock during a run doesnt mess up the times
     private var clockOffsetMs = 0L
 
+    // when the last real GPS position came in, wifi ones are worse so we skip them then
+    private var lastGpsAt = 0L
+
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            if (location.provider == LocationManager.GPS_PROVIDER) lastGpsAt = now()
+            else if (location.provider == LocationManager.NETWORK_PROVIDER && now() - lastGpsAt < 5_000) return
             filter.onFix(location.toFix(), now()).forEach(::send)
         }
 
         override fun onProviderDisabled(provider: String) {
+            // wifi location being off doesnt matter as long as GPS works
+            if (provider == LocationManager.NETWORK_PROVIDER) return
             Log.w(TAG, "GPS switched off during the run")
             filter.lostNow()?.let(::send)
         }
@@ -64,6 +74,7 @@ class GpsLocationSource(
     override fun start() {
         if (ticking != null) return
         clockOffsetMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        lastGpsAt = 0L
         filter.reset(now())
 
         // sends Lost when the GPS goes quiet, like in a tunnel
@@ -83,11 +94,24 @@ class GpsLocationSource(
             filter.lostNow()?.let(::send)
         }
         try {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000, 0f, listener, Looper.getMainLooper())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && locationManager.hasProvider(LocationManager.FUSED_PROVIDER)) {
+                // Android 12+ mixes GPS, wifi and masts itself, same as Google Maps
+                val request = LocationRequest.Builder(1_000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+                locationManager.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, context.mainExecutor, listener)
+                return
+            }
+            // older phones, ask both and the listener picks
+            val providers = locationManager.allProviders
+                .filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
+            if (providers.isEmpty()) {
+                gpsUnavailable("this phone has no GPS")
+                return
+            }
+            for (provider in providers) {
+                locationManager.requestLocationUpdates(provider, 1_000, 0f, listener, Looper.getMainLooper())
+            }
         } catch (e: SecurityException) {
             gpsUnavailable("permission taken away: ${e.message}")
-        } catch (e: IllegalArgumentException) {
-            gpsUnavailable("this phone has no GPS")
         }
     }
 

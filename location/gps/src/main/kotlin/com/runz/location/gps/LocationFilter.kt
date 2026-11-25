@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  * Numbers are just guesses for now.
  */
 class LocationFilter(
-    private val maxAccuracyM: Float = 25f,
+    private val maxAccuracyM: Float = 40f, // wifi positions inside are often 20-40m off
     private val maxAgeMs: Long = 10_000,
     private val maxSpeedMps: Double = 12.0, // nobody runs faster than this
     // Lost pauses the run so a short tunnel shouldnt count
