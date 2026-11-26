@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RunZ</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    pre { background: #f3f3f3; padding: 12px; white-space: pre-wrap; }
+    button, select { font-size: 1rem; margin: 2px; }
+  </style>
+</head>
+<body>
+  <h2>RunZ test page</h2>
+  <select id="mode">
+    <option value="DISTANCE">Distance run</option>
+    <option value="ENDLESS">Endless (survive until you're caught)</option>
+    <option value="SUPPLY_RUN">Supply run</option>
+  </select>
+  <select id="difficulty">
+    <option value="EASY">Easy</option>
+    <option value="MEDIUM" selected>Medium</option>
+    <option value="HARD">Hard</option>
+  </select>
+  <br>
+  <button id="start">Start run (real GPS)</button>
+  <button id="sim">Start run (simulated runner)</button>
+  <button id="end">End run</button>
+  <pre id="out">Pick a mode and difficulty, then press Start.</pre>
+
+  <script src="zombiesnew-gamemode.js"></script>
+  <script>
+    const saved = JSON.parse(localStorage.getItem('runz.model') || 'null');   // predictor + tactic bandit from earlier runs
+    const chase = new ChaseManager({ model: saved });
+    // Q-learning policy (made by train-rl.js). Needs qtable.json next to this page and Live Server; adds the 'LEARNED' tactic.
+    fetch('qtable.json').then(r => (r.ok ? r.json() : null)).then(t => { if (t) chase.setQPolicy(t); }).catch(() => {});
+    let running = false, watchId = null, simTimer = null, lastSnap = null;
+    let feed = null;                                 // which feed is allowed to talk to the engine: 'gps' | 'sim' | null
+
+    // Endless has no difficulty: grey the dropdown out
+    const modeSel = document.getElementById('mode'), diffSel = document.getElementById('difficulty');
+    const syncDifficulty = () => { diffSel.disabled = modeSel.value === 'ENDLESS'; };
+    modeSel.onchange = syncDifficulty; syncDifficulty();
+    const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+    const compass = (deg) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
+
+    function show(s) {
+      lastSnap = s;
+      let text = `${s.objective}\n` +
+        `Feed: ${feed} | Status: ${s.mode} | Lives: ${s.lives} | Prediction: ${s.predictionSource}\n`;
+      if (s.mode === 'GPS_WEAK') text += '\nGPS accuracy is worse than 40 m (normal on a laptop). Use the simulated runner here, or test real GPS on a phone.\n';
+      text += 'Tactics (catch rate, chases): ' + s.tactics.map(t => `${t.tactic} ${(t.catchRate * 100).toFixed(0)}% (${t.tries})`).join(' | ') + '\n';
+      if (s.target) text += `Go to: ${s.target.name} - ${s.target.distM.toFixed(0)} m ${compass(s.target.bearingDeg)}\n`;
+      text += '\n' + s.zombies.map(z =>
+        `#${z.id} ${z.state}${z.state === 'AGGRO' ? ' [' + z.tactic + ']' : ''} ${z.distM.toFixed(0)} m, ${z.speedKmH.toFixed(1)} km/h\n   ${z.why}`).join('\n');
+      if (s.events.length) text += '\n\nEvents: ' + s.events.map(e => e.type).join(', ');
+      document.getElementById('out').textContent = text;
+
+      if (s.events.some(e => e.type === 'run-complete')) finish('You made it! Run complete.');
+      const over = s.events.find(e => e.type === 'run-over');
+      if (over) {
+        let msg = 'You were caught too many times. Run over.';
+        if (over.gameMode === 'ENDLESS') {            // keep the best survival time
+          const best = Math.max(Number(localStorage.getItem('runz.bestEndlessS') || 0), over.survivedS);
+          localStorage.setItem('runz.bestEndlessS', String(best));
+          msg += `\nYou survived ${mmss(over.survivedS)} (${over.distanceM} m). Best: ${mmss(best)}.`;
+        }
+        finish(msg);
+      }
+    }
+
+    function finish(message) {
+      stopFeeds();
+      if (running) { running = false; localStorage.setItem('runz.model', JSON.stringify(chase.end())); }
+      setTimeout(() => alert(message), 50);
+    }
+
+    function stopFeeds() {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      clearInterval(simTimer);
+      feed = null;
+    }
+
+    function begin() {
+      stopFeeds();                                   // never run two feeds at once
+      lastSnap = null;
+      chase.start(document.getElementById('difficulty').value, document.getElementById('mode').value);
+      running = true;
+    }
+
+    // real GPS
+    document.getElementById('start').onclick = () => {
+      begin();
+      feed = 'gps';
+      watchId = navigator.geolocation.watchPosition(p => {
+        if (!running || feed !== 'gps') return;
+        const c = p.coords;
+        show(chase.update({
+          lat: c.latitude, lon: c.longitude, t: Date.now(),
+          accuracyM: c.accuracy,
+          speedKmH: c.speed == null ? undefined : c.speed * 3.6,
+        }));
+      }, err => alert(err.message), { enableHighAccuracy: true });
+    };
+
+    // simulated runner: ~10 km/h, one fix per 2 s of game time.
+    // In supply run it walks toward the current target, otherwise it runs east.
+    document.getElementById('sim').onclick = () => {
+      begin();
+      feed = 'sim';
+      const SPEED = 1;                               // 1 = real time, 5 = five times faster
+      let lat = 51.4416, lon = 5.4697, t = 0;
+      const tick = () => {
+        if (feed !== 'sim') return;
+        try {
+          const tgt = lastSnap && lastSnap.target;
+          const bearing = tgt ? tgt.bearingDeg : 90;
+          const step = tgt ? Math.min(5.56, tgt.distM) : 5.56;
+          const p = destination(lat, lon, bearing, step);
+          lat = p.lat; lon = p.lon; t += 2000;
+          show(chase.update({ lat, lon, t, accuracyM: 8, speedKmH: 10 }));
+        } catch (err) {
+          clearInterval(simTimer);
+          document.getElementById('out').textContent = 'Simulator error: ' + err.message;
+          console.error(err);
+        }
+      };
+      tick();                                        // first fix right away
+      simTimer = setInterval(tick, 2000 / SPEED);
+    };
+
+    document.getElementById('end').onclick = () => {
+      if (!running) return;
+      running = false;
+      stopFeeds();
+      localStorage.setItem('runz.model', JSON.stringify(chase.end()));
+      document.getElementById('out').textContent = 'Run saved. The next run will use it for predictions.';
+    };
+  </script>
+</body>
+</html>
