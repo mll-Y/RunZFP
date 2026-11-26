@@ -13,4 +13,7 @@
     <string name="location_approximate_text">With approximate location the zombies can\'t follow you, so the chase can\'t work. Turn on \"Use precise location\" for RunZ in Settings.</string>
     <string name="location_refused_title">Location is off</string>
     <string name="location_refused_text">RunZ needs your location during a run, so a run can\'t start without it. You can allow it in Settings.</string>
+    <string name="location_switch_off_title">Your phone\'s location is off</string>
+    <string name="location_switch_off_text">RunZ is allowed to use your location, but your phone\'s location is switched off, so the GPS can\'t find you. Turn on Location, then start again.</string>
+    <string name="location_turn_on">Turn on location</string>
 </resources>
