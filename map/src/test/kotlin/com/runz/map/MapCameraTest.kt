@@ -30,4 +30,16 @@ class MapCameraTest {
         assertEquals(52.0001, (bounds.north + bounds.south) / 2, 1e-9)
         assertEquals(5.0, (bounds.east + bounds.west) / 2, 1e-9)
     }
+
+    @Test
+    fun theMapStartsOnTheRunnerOrWhereThePhoneLastWasOrTheCountry() {
+        val runner = fix(52.1, 5.1)
+        val lastKnown = fix(51.4, 5.5)
+        assertEquals(MapCamera.View(52.1, 5.1, MapCamera.RUN_ZOOM), MapCamera.start(runner, lastKnown))
+        assertEquals(MapCamera.View(51.4, 5.5, MapCamera.RUN_ZOOM), MapCamera.start(null, lastKnown))
+        assertEquals(
+            MapCamera.View(MapCamera.START_LAT, MapCamera.START_LON, MapCamera.START_ZOOM),
+            MapCamera.start(null, null),
+        )
+    }
 }

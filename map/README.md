@@ -6,7 +6,7 @@ The map before, during and after a run (FR-01, FR-05), drawn by MapLibre from Op
 |---|---|
 | [`RunMap.kt`](src/main/kotlin/com/runz/map/RunMap.kt) | `RunMap`: the runner as a blue dot, the zombies as red dots and the route as a line, following the runner. Also `MapStyle.TILES`, the map's style |
 | [`MapGeoJson.kt`](src/main/kotlin/com/runz/map/MapGeoJson.kt) | Turns the runner, the zombies and the route into GeoJSON, the text MapLibre draws from |
-| [`MapCamera.kt`](src/main/kotlin/com/runz/map/MapCamera.kt) | Where the map looks: the start (the whole of the Netherlands) and the area around the whole route, for the summary |
+| [`MapCamera.kt`](src/main/kotlin/com/runz/map/MapCamera.kt) | Where the map looks: the start (on the runner, or where the phone last knew it was, or the whole of the Netherlands) and the area around the whole route, for the summary |
 | [`MapGlide.kt`](src/main/kotlin/com/runz/map/MapGlide.kt) | The dots move smoothly from one GPS position to the next (0.9 s) instead of jumping; more than 150 m away, a dot jumps straight there |
 
 **How the map looks:** RunZ's own dark style, [`src/main/assets/runz-dark-premium.json`](src/main/assets/runz-dark-premium.json), in the app (Rafiq, 30 Nov 2026). It's OpenFreeMap's Dark with wider streets, a flat colour for motorways, darker colours, and buildings, borders, outlines and all names hidden.

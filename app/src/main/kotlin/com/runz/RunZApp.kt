@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import com.runz.map.RunMap
 import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
+import com.runz.run.lastKnownSpot
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
 import com.runz.ui.SettingsScreen
@@ -100,27 +102,33 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
                 displayName = displayName,
                 onSaveDisplayName = { displayNames.set(it) },
             )
-            // The zombies as red dots around the runner, with the route so far.
-            Screen.Run -> RunScreen(
-                state = snapshot.state,
-                runner = snapshot.runner,
-                chase = snapshot.chase,
-                distanceM = snapshot.distanceM,
-                elapsedS = snapshot.activeMs / 1000,
-                gpsLost = snapshot.gpsLost,
-                onPause = viewModel::pause,
-                onResume = viewModel::resume,
-                onStop = viewModel::stop,
-                modifier = modifier,
-                map = if (consent.useOpenFreeMap) { area ->
-                    RunMap(
-                        runner = snapshot.runner,
-                        zombies = snapshot.chase?.zombies.orEmpty(),
-                        route = snapshot.route,
-                        modifier = area,
-                    )
-                } else null,
-            )
+            // The zombies as red dots around the runner, with the route so far. Before the first GPS position the map
+            // starts where the phone last knew it was, not on the whole country.
+            Screen.Run -> {
+                val context = LocalContext.current
+                val startAt = remember { lastKnownSpot(context) }
+                RunScreen(
+                    state = snapshot.state,
+                    runner = snapshot.runner,
+                    chase = snapshot.chase,
+                    distanceM = snapshot.distanceM,
+                    elapsedS = snapshot.activeMs / 1000,
+                    gpsLost = snapshot.gpsLost,
+                    onPause = viewModel::pause,
+                    onResume = viewModel::resume,
+                    onStop = viewModel::stop,
+                    modifier = modifier,
+                    map = if (consent.useOpenFreeMap) { area ->
+                        RunMap(
+                            runner = snapshot.runner,
+                            zombies = snapshot.chase?.zombies.orEmpty(),
+                            route = snapshot.route,
+                            modifier = area,
+                            startAt = startAt,
+                        )
+                    } else null,
+                )
+            }
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
             Screen.Summary -> snapshot.summary?.let {
                 SummaryScreen(
