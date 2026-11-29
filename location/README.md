@@ -13,8 +13,8 @@ Files in `gps/`:
 
 | File | What it does |
 |---|---|
-| `GpsLocationSource.kt` | Reads the phone location once a second (GPS plus wifi and masts like Google Maps, so it works inside too) and sends the cleaned up fixes |
-| `LocationFilter.kt` | Throws out bad positions: off by more than 40m, older than 10 sec, from before the run, or jumping faster than 12 m/s (unless the GPS says we're actually that fast, like on a bike), only trusts a new position once 3 fixes in a row agree (the first fix can be far off), smooths the position, and sends Lost after 45 s without a good fix and Recovered when it's back. Plain Kotlin, so its tests run on a laptop |
+| `GpsLocationSource.kt` | Reads the phone location once a second (GPS plus wifi and cell towers like Google Maps, so it works inside too) and sends the cleaned up positions. Android 12+ only, older phones just get Lost |
+| `LocationFilter.kt` | Throws out bad positions: off by more than 40m, older than 10 sec, from before the run, or faster than 12 m/s (unless the GPS measured that speed itself, like in a car). Waits for 3 positions in a row that agree at the start, moves the dot halfway to each new position so it wobbles less, and sends Lost after 45 s without a good position and Recovered when its back. Plain Kotlin, so its tests run on a laptop |
 
 Lost pauses the run (`RunController`), so it waits 45 seconds: a short tunnel or underpass doesn't pause anything. All the numbers are first guesses, to be tuned after real runs.
 

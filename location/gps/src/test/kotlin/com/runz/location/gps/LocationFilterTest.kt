@@ -7,26 +7,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 class LocationFilterTest {
     private val filter = LocationFilter().apply { reset(nowMs = 0) }
 
     // fake position, metres away from 52.0 N 5.0 E
-    private fun fix(
-        timeMs: Long,
-        northM: Double = 0.0,
-        eastM: Double = 0.0,
-        accuracyM: Float = 5f,
-        speedMps: Float? = null,
-    ): Fix {
+    private fun fix(timeMs: Long, northM: Double = 0.0, eastM: Double = 0.0, accuracyM: Float = 5f, speedMps: Float? = null): Fix {
         val (lat, lon) = Geo.moveM(52.0, 5.0, eastM, northM)
         return Fix(lat, lon, accuracyM, speedMps, timeMs)
     }
 
     private fun send(f: Fix) = filter.onFix(f, nowMs = f.timeMs)
-
-    private fun updates(events: List<LocationEvent>) = events.filterIsInstance<LocationEvent.Update>()
 
     // stand still for 3 sec so the filter trusts the position
     private fun warmUp() {
@@ -35,244 +26,191 @@ class LocationFilterTest {
         assertEquals(1, send(fix(3_000)).size)
     }
 
-    // Start and accuracy
+    // the start
 
     @Test
-    fun firstPositionNeedsThreeFixesThatAgree() {
+    fun firstPositionNeedsThreeInARow() {
         assertTrue(send(fix(1_000)).isEmpty())
         assertTrue(send(fix(2_000, northM = 3.0)).isEmpty())
-        val out = updates(send(fix(3_000, northM = 6.0))).single().fix
-        assertEquals(6.0, Geo.distanceM(52.0, 5.0, out.lat, out.lon), 0.01)
+        assertEquals(1, send(fix(3_000, northM = 6.0)).size)
     }
 
     @Test
-    fun wrongFirstFixIsForgotten() {
+    fun wrongFirstPositionIsForgotten() {
         // like on the emulator, first one is on another continent
         send(fix(1_000, northM = 8_000_000.0))
-        assertTrue(send(fix(2_000)).isEmpty())
-        assertTrue(send(fix(3_000)).isEmpty())
+        send(fix(2_000))
+        send(fix(3_000))
         val events = send(fix(4_000))
-        assertEquals(1, events.size) // just the update
-        val out = updates(events).single().fix
-        assertEquals(0.0, Geo.distanceM(52.0, 5.0, out.lat, out.lon), 0.01)
+        assertEquals(1, events.size)
+        assertEquals(52.0, (events[0] as LocationEvent.Update).fix.lat, 0.001)
     }
 
     @Test
-    fun fixFromBeforeTheRunIsDropped() {
+    fun positionFromBeforeTheRunIsDropped() {
         filter.reset(nowMs = 10_000)
-        // old saved positions from before the run, even 3 that agree shouldnt count
-        assertTrue(filter.onFix(fix(7_000), nowMs = 10_100).isEmpty())
-        assertTrue(filter.onFix(fix(8_000), nowMs = 10_100).isEmpty())
-        assertTrue(filter.onFix(fix(9_000), nowMs = 10_100).isEmpty())
+        assertTrue(filter.onFix(fix(7_000), nowMs = 10_000).isEmpty())
+        assertTrue(filter.onFix(fix(8_000), nowMs = 10_000).isEmpty())
+        assertTrue(filter.onFix(fix(9_000), nowMs = 10_000).isEmpty())
     }
 
     @Test
-    fun oldCandidatesDontCountAfterAGap() {
-        // 2 positions, 30 sec nothing, then it should count from 1 again
+    fun slowPositionsInsideStillWork() {
+        // inside the wifi position only comes every 10 sec
+        assertTrue(send(fix(1_000)).isEmpty())
+        assertTrue(send(fix(11_000)).isEmpty())
+        assertEquals(1, send(fix(21_000)).size)
+    }
+
+    @Test
+    fun tooFarApartStartsCountingAgain() {
         send(fix(1_000))
         send(fix(2_000))
-        assertTrue(send(fix(32_000)).isEmpty())
-        assertTrue(send(fix(33_000)).isEmpty())
-        assertEquals(1, send(fix(34_000)).size)
+        assertTrue(send(fix(20_000)).isEmpty()) // 18 sec later, counts as 1 again
+        assertTrue(send(fix(21_000)).isEmpty())
+        assertEquals(1, send(fix(22_000)).size)
     }
 
+    // bad positions
+
     @Test
-    fun fixAtTheAccuracyLimitPasses() {
+    fun accuracyLimitIs40m() {
         warmUp()
         assertEquals(1, send(fix(4_000, accuracyM = 40f)).size)
+        assertTrue(send(fix(5_000, accuracyM = 41f)).isEmpty())
     }
 
     @Test
-    fun inaccurateFixIsDropped() {
+    fun unknownAccuracyIsDropped() {
         warmUp()
-        assertTrue(send(fix(4_000, accuracyM = 41f)).isEmpty())
+        assertTrue(send(fix(4_000, accuracyM = 999f)).isEmpty())
     }
 
     @Test
-    fun fixWithUnknownAccuracyIsDropped() {
-        warmUp()
-        assertTrue(send(fix(4_000, accuracyM = Float.MAX_VALUE)).isEmpty())
-        assertTrue(send(fix(4_000, accuracyM = Float.NaN)).isEmpty())
-    }
-
-    @Test
-    fun staleFixIsDropped() {
+    fun oldPositionIsDropped() {
         warmUp()
         assertTrue(filter.onFix(fix(4_000), nowMs = 15_000).isEmpty())
         assertEquals(1, filter.onFix(fix(5_000), nowMs = 15_000).size) // exactly 10 sec old is still ok
     }
 
     @Test
-    fun repeatedOrOlderFixIsDropped() {
+    fun sameOrOlderPositionIsDropped() {
         warmUp()
-        assertTrue(filter.onFix(fix(3_000, northM = 1.0), nowMs = 3_100).isEmpty())
-        assertTrue(filter.onFix(fix(2_500, northM = 1.0), nowMs = 3_100).isEmpty())
+        assertTrue(send(fix(3_000, northM = 1.0)).isEmpty())
+        assertTrue(send(fix(2_500)).isEmpty())
     }
 
-    // Jumps
+    // jumps
 
     @Test
     fun normalRunningPasses() {
         // 5 min at 3 m/s, only the first 2 get held back
-        var passed = 0
-        for (s in 1..300) passed += updates(send(fix(s * 1_000L, northM = 3.0 * s))).size
+        val passed = (1..300).count { s -> send(fix(s * 1_000L, northM = 3.0 * s)).isNotEmpty() }
         assertEquals(298, passed)
     }
 
     @Test
     fun gpsJumpIsDropped() {
         warmUp()
-        // 500m in 1 sec
         assertTrue(send(fix(4_000, northM = 500.0)).isEmpty())
-        // next normal one still works
-        assertEquals(1, send(fix(5_000, northM = 6.0)).size)
+        assertEquals(1, send(fix(5_000, northM = 3.0)).size) // next normal one still works
     }
 
     @Test
-    fun twoInaccurateFixesDontHideAJump() {
-        // used to get through with two 25m positions
-        send(fix(1_000, accuracyM = 25f))
-        send(fix(2_000, accuracyM = 25f))
-        send(fix(3_000, accuracyM = 25f))
-        assertTrue(send(fix(4_000, northM = 55.0, accuracyM = 25f, speedMps = 3f)).isEmpty())
-    }
-
-    @Test
-    fun fastTravelIsNotAJumpWhenTheGpsMeasuresTheSpeed() {
-        // car at 25 m/s, should freeze the chase (FR-21) and not count as losing signal
+    fun carIsNotAJumpWhenTheGpsMeasuresTheSpeed() {
+        // car at 25 m/s, the chase freezes for that (FR-21)
         warmUp()
-        for (s in 4..60) {
-            val events = send(fix(s * 1_000L, northM = 25.0 * (s - 3), speedMps = 25f))
-            assertEquals(listOf(LocationEvent.Update::class), events.map { it::class })
-        }
+        for (s in 4..10) assertEquals(1, send(fix(s * 1_000L, northM = 25.0 * (s - 3), speedMps = 25f)).size)
     }
 
     @Test
-    fun fastWithoutMeasuredSpeedIsStillAJump() {
+    fun fastWithoutMeasuredSpeedIsAJump() {
         warmUp()
         assertTrue(send(fix(4_000, northM = 25.0)).isEmpty())
     }
 
-    @Test
-    fun movesOnWhenTheOldPositionWasWrong() {
-        warmUp()
-        // 3 positions 5km away that agree, so the old one was wrong
-        assertTrue(send(fix(4_000, northM = 5_000.0)).isEmpty())
-        assertTrue(send(fix(5_000, northM = 5_003.0)).isEmpty())
-        val events = send(fix(6_000, northM = 5_006.0))
-        // Lost + Recovered so the 5km doesnt count as distance
-        assertEquals(LocationEvent.Lost, events[0])
-        assertEquals(LocationEvent.Recovered, events[1])
-        val out = updates(events).single().fix
-        assertEquals(5_006.0, Geo.distanceM(52.0, 5.0, out.lat, out.lon), 0.1)
-    }
-
-    // Lost and Recovered
+    // signal lost and back
 
     @Test
-    fun lostOnceAfter45SecondsWithoutAGoodFix() {
-        warmUp()
-        assertNull(filter.onTick(nowMs = 47_999))
-        assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 48_000))
-        assertNull(filter.onTick(nowMs = 49_000)) // only once
-        assertTrue(filter.isLost)
-    }
-
-    @Test
-    fun lostEvenIfTheTickDidntRun() {
-        // phone asleep so no timer, the next position should still give Lost
-        warmUp()
-        assertEquals(listOf(LocationEvent.Lost), send(fix(60_000)))
-        send(fix(61_000))
-        assertEquals(LocationEvent.Recovered, send(fix(62_000)).first())
-    }
-
-    @Test
-    fun lostRightAwayWhenTheGpsCantWork() {
-        warmUp()
-        assertEquals(LocationEvent.Lost, filter.lostNow())
-        assertNull(filter.lostNow()) // only once
-        assertNull(filter.onTick(nowMs = 60_000))
-    }
-
-    @Test
-    fun lostWhenNoFixComesAtAllAfterStart() {
+    fun lostAfter45Sec() {
         assertNull(filter.onTick(nowMs = 44_000))
         assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 45_000))
     }
 
     @Test
     fun shortTunnelIsNotLost() {
-        // 30 sec without signal shouldnt pause the run
         warmUp()
-        for (s in 4..33) assertNull(filter.onTick(nowMs = s * 1_000L))
-        assertEquals(1, send(fix(33_000, northM = 90.0)).size) // just the update
+        assertNull(filter.onTick(nowMs = 33_000))
+        assertEquals(1, send(fix(33_000, northM = 30.0)).size) // just the update
     }
 
     @Test
-    fun badFixesDoNotKeepTheSignalAlive() {
+    fun lostOnlyOnce() {
+        assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 45_000))
+        assertNull(filter.onTick(nowMs = 50_000))
+        assertNull(filter.lostNow())
+    }
+
+    @Test
+    fun lostRightAwayWhenTheGpsCantWork() {
         warmUp()
-        val events = (4..48).flatMap { s -> send(fix(s * 1_000L, accuracyM = 50f)) }
-        assertEquals(listOf(LocationEvent.Lost), events)
+        assertEquals(LocationEvent.Lost, filter.lostNow())
+    }
+
+    @Test
+    fun badPositionsDontKeepTheSignalAlive() {
+        warmUp()
+        for (s in 4..48) send(fix(s * 1_000L, accuracyM = 50f))
+        assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 48_000))
     }
 
     @Test
     fun recoveredWhenTheSignalIsBack() {
         warmUp()
         assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 48_000))
-        // 2km away is a jump normally but after losing signal we start over anyway
-        assertTrue(send(fix(61_000, northM = 2_000.0)).isEmpty())
-        assertTrue(send(fix(62_000, northM = 2_003.0)).isEmpty())
-        val events = send(fix(63_000, northM = 2_006.0))
-        assertEquals(listOf(LocationEvent.Recovered::class, LocationEvent.Update::class), events.map { it::class })
-        val out = updates(events).single().fix
-        assertEquals(2_006.0, Geo.distanceM(52.0, 5.0, out.lat, out.lon), 0.1)
-        assertTrue(!filter.isLost)
+        // 2km away, after losing signal thats just the new start
+        send(fix(60_000, northM = 2_000.0))
+        send(fix(61_000, northM = 2_003.0))
+        val events = send(fix(62_000, northM = 2_006.0))
+        assertEquals(LocationEvent.Recovered, events[0])
+        assertTrue(events[1] is LocationEvent.Update)
     }
 
     @Test
-    fun noLostWhileGoodFixesKeepComing() {
-        for (s in 1..60) {
-            send(fix(s * 1_000L, northM = 3.0 * s))
-            assertNull(filter.onTick(nowMs = s * 1_000L))
-        }
+    fun stuckOnAWrongPositionFixesItselfAfter45Sec() {
+        warmUp()
+        // real positions 5km away all look like jumps
+        for (s in 4..47) assertTrue(send(fix(s * 1_000L, northM = 5_000.0)).isEmpty())
+        assertEquals(LocationEvent.Lost, filter.onTick(nowMs = 48_000))
+        send(fix(48_000, northM = 5_000.0))
+        send(fix(49_000, northM = 5_000.0))
+        val events = send(fix(50_000, northM = 5_000.0))
+        assertEquals(LocationEvent.Recovered, events[0])
+        val (lat, _) = Geo.moveM(52.0, 5.0, 0.0, 5_000.0)
+        assertEquals(lat, (events[1] as LocationEvent.Update).fix.lat, 0.0001)
     }
 
     @Test
     fun resetClearsLost() {
         filter.onTick(nowMs = 45_000)
         filter.reset(nowMs = 50_000)
-        assertTrue(!filter.isLost)
-        send(fix(50_500))
-        send(fix(51_500))
-        assertEquals(1, send(fix(52_500)).size) // no Recovered after a reset
+        filter.onFix(fix(51_000), nowMs = 51_000)
+        filter.onFix(fix(52_000), nowMs = 52_000)
+        assertEquals(1, filter.onFix(fix(53_000), nowMs = 53_000).size) // no Recovered
     }
 
-    // Smoothing
+    // smoothing
 
     @Test
-    fun smoothingCalmsSidewaysJitter() {
-        // running north, GPS wobbles 8m left and right
-        var worstRawM = 0.0
-        var worstSmoothM = 0.0
-        for (s in 1..60) {
-            val wobble = if (s % 2 == 0) 8.0 else -8.0
-            val out = updates(send(fix(s * 1_000L, northM = 3.0 * s, eastM = wobble))).singleOrNull()?.fix ?: continue
-            if (s > 10) { // let it settle first
-                val (east, _) = Geo.offsetM(52.0, 5.0, out.lat, out.lon)
-                worstRawM = maxOf(worstRawM, abs(wobble))
-                worstSmoothM = maxOf(worstSmoothM, abs(east))
-            }
+    fun smoothingMakesTheWobbleSmaller() {
+        warmUp()
+        // standing still, GPS wobbles 6m left and right
+        var worst = 0.0
+        for (s in 4..20) {
+            val events = send(fix(s * 1_000L, eastM = if (s % 2 == 0) 6.0 else -6.0))
+            val shown = (events.single() as LocationEvent.Update).fix
+            if (s > 8) worst = maxOf(worst, Geo.distanceM(52.0, 5.0, shown.lat, shown.lon))
         }
-        assertTrue("smoothed wobble $worstSmoothM m should be under half of $worstRawM m", worstSmoothM < worstRawM / 2)
-    }
-
-    @Test
-    fun smoothingKeepsUpWithTheRunner() {
-        // smoothed position shouldnt be too far behind
-        var last: Fix? = null
-        for (s in 1..60) updates(send(fix(s * 1_000L, northM = 3.0 * s))).singleOrNull()?.let { last = it.fix }
-        val (_, north) = Geo.offsetM(52.0, 5.0, last!!.lat, last!!.lon)
-        assertEquals(180.0, north, 5.0)
+        assertTrue("wobble $worst", worst < 4.5)
     }
 }

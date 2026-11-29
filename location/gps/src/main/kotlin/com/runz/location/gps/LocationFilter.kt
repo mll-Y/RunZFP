@@ -3,144 +3,73 @@ package com.runz.location.gps
 import com.runz.core.Fix
 import com.runz.core.Geo
 import com.runz.core.LocationEvent
-import kotlin.math.sqrt
 
-/**
- * Cleans up the GPS before the run uses it. Bad positions get thrown out, the rest gets smoothed
- * and it figures out when the signal is gone.
- * Waits for 3 positions that agree first because the first one is sometimes way off.
- * Numbers are just guesses for now.
- */
-class LocationFilter(
-    private val maxAccuracyM: Float = 40f, // wifi positions inside are often 20-40m off
-    private val maxAgeMs: Long = 10_000,
-    private val maxSpeedMps: Double = 12.0, // nobody runs faster than this
-    // Lost pauses the run so a short tunnel shouldnt count
-    private val lostAfterMs: Long = 45_000,
-    private val confirmFixes: Int = 3,
-    private val candidateGapMs: Long = 5_000, // more than this apart and they dont count as in a row
-    private val smoothingMps: Double = 4.0, // higher follows turns faster but smooths less
-) {
-    private var startedAt = 0L
-    private var lastGoodAt: Long? = null
-    private var lastFix: Fix? = null // last good position
-
-    // positions that dont fit lastFix but agree with each other
-    private var candidate: Fix? = null
-    private var candidateCount = 0
-
-    // for the smoothing
-    private var lat = 0.0
-    private var lon = 0.0
-    private var time = 0L
-    private var variance = -1.0 // below 0 means nothing yet
-
-    var isLost = false
-        private set
+/** Throws out bad positions and tells the run when the signal is lost or back. */
+class LocationFilter {
+    private var startedAt = 0L // when the run started
+    private var lastGoodAt = 0L // when the last good position came in
+    private var last: Fix? = null // last good position, null at the start and after losing signal
+    private var candidate: Fix? = null // at the start: the position we are checking
+    private var inARow = 0 // how many positions in a row agreed with each other
+    private var shown: Fix? = null // the smoothed position the run gets
+    private var isLost = false
 
     fun reset(nowMs: Long) {
         startedAt = nowMs
-        lastGoodAt = null
-        forget()
+        lastGoodAt = nowMs
+        last = null
+        candidate = null
         isLost = false
     }
 
-    /**
-     * Gives back what to send. Nothing if the position is bad, otherwise an Update (with Recovered first
-     * if the signal was lost). If the old position was wrong it sends Lost + Recovered first so the jump
-     * doesnt count as distance.
-     */
     fun onFix(fix: Fix, nowMs: Long): List<LocationEvent> {
-        val events = mutableListOf<LocationEvent>()
-        // timer doesnt always run when the phone sleeps so check here too
-        onTick(nowMs)?.let { events += it }
+        // too inaccurate, too old or from before the run
+        if (fix.accuracyM > 40 || nowMs - fix.timeMs > 10_000 || fix.timeMs < startedAt) return emptyList()
 
-        if (!fix.accuracyM.isFinite() || fix.accuracyM > maxAccuracyM) return events
-        if (nowMs - fix.timeMs > maxAgeMs) return events
-        if (fix.timeMs < startedAt) return events // from before the run, probably an old saved one
-
-        val last = lastFix
-        if (last != null && fix.timeMs <= last.timeMs) return events
-
-        if (last != null && fits(last, fix)) {
-            candidate = null
-        } else {
-            // jump or no position yet, wait until a few agree
+        val prev = last
+        if (prev == null) {
+            // the first position can be way off, so wait for 3 in a row that agree
             val c = candidate
-            val inARow = c != null && fix.timeMs > c.timeMs && fix.timeMs - c.timeMs <= candidateGapMs && fits(c, fix)
-            candidateCount = if (inARow) candidateCount + 1 else 1
+            inARow = if (c != null && fix.timeMs - c.timeMs <= 15_000 && possible(c, fix)) inARow + 1 else 1
             candidate = fix
-            if (candidateCount < confirmFixes) return events
-
-            candidate = null
-            variance = -1.0 // start smoothing over
-            if (last != null && !isLost) {
-                events += LocationEvent.Lost
-                isLost = true
-            }
+            if (inARow < 3) return emptyList()
+        } else if (!possible(prev, fix)) {
+            return emptyList() // GPS jump
         }
 
+        // move halfway to the new position, so the GPS wobble gets smaller
+        val s = shown
+        shown = if (prev == null || s == null) fix else fix.copy(lat = (s.lat + fix.lat) / 2, lon = (s.lon + fix.lon) / 2)
+        last = fix
+        lastGoodAt = nowMs
+
+        val events = mutableListOf<LocationEvent>()
         if (isLost) {
             isLost = false
             events += LocationEvent.Recovered
         }
-        lastFix = fix
-        lastGoodAt = nowMs
-        events += LocationEvent.Update(smooth(fix))
+        events += LocationEvent.Update(shown!!)
         return events
     }
 
-    /** Call this every few seconds. Gives Lost once if there was no good position for too long. */
-    fun onTick(nowMs: Long): LocationEvent? {
-        if (nowMs - (lastGoodAt ?: startedAt) < lostAfterMs) return null
-        return lostNow()
-    }
+    /** Called every 5 sec. Lost after 45 sec without a good position, so a short tunnel doesnt pause the run. */
+    fun onTick(nowMs: Long): LocationEvent? = if (nowMs - lastGoodAt >= 45_000) lostNow() else null
 
-    /** For when the GPS cant work at all (no permission, turned off). Gives Lost once. */
+    /** Signal is gone, forget the old position so the next good ones start fresh. Gives Lost only once. */
     fun lostNow(): LocationEvent? {
         if (isLost) return null
         isLost = true
-        // old position is no use anymore
-        forget()
+        last = null
+        candidate = null
         return LocationEvent.Lost
     }
 
-    private fun forget() {
-        lastFix = null
-        candidate = null
-        candidateCount = 0
-        variance = -1.0
-    }
-
-    // could the runner actually get from a to b
-    private fun fits(a: Fix, b: Fix): Boolean {
+    // could a runner get from a to b? Faster than 12 m/s is a GPS jump,
+    // unless the GPS measured that speed itself (bike or car, the chase freezes then, FR-21)
+    private fun possible(a: Fix, b: Fix): Boolean {
         val seconds = (b.timeMs - a.timeMs) / 1000.0
-        // adding both errors was too loose, big jumps got through
-        val noise = sqrt(a.accuracyM * a.accuracyM + b.accuracyM * b.accuracyM)
-        // GPS says we're fast so probably a bike, not a jump (FR-21)
-        val measured = b.speedMps?.let { it * 1.5 + 2 } ?: 0.0
-        val limit = maxOf(maxSpeedMps, measured)
-        return Geo.distanceM(a, b) - noise <= limit * seconds
-    }
-
-    // simple kalman filter, good positions count more than bad ones
-    private fun smooth(fix: Fix): Fix {
-        val acc = fix.accuracyM.toDouble().coerceAtLeast(1.0)
-
-        if (variance < 0) {
-            lat = fix.lat
-            lon = fix.lon
-            variance = acc * acc
-        } else {
-            val seconds = (fix.timeMs - time) / 1000.0
-            variance += seconds * smoothingMps * smoothingMps
-            val k = variance / (variance + acc * acc)
-            lat += k * (fix.lat - lat)
-            lon += k * (fix.lon - lon)
-            variance *= 1 - k
-        }
-        time = fix.timeMs
-
-        return fix.copy(lat = lat, lon = lon, accuracyM = sqrt(variance).toFloat())
+        if (seconds <= 0) return false // same or older position
+        val speed = Geo.distanceM(a, b) / seconds
+        return speed <= 12 || (b.speedMps ?: 0f) > 12
     }
 }
