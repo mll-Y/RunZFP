@@ -77,6 +77,14 @@ class LocationFilterTest {
     }
 
     @Test
+    fun slowPositionsInsideStillWork() {
+        // inside the wifi position only comes every 10 sec
+        assertTrue(send(fix(1_000)).isEmpty())
+        assertTrue(send(fix(11_000)).isEmpty())
+        assertEquals(1, send(fix(21_000)).size)
+    }
+
+    @Test
     fun fixAtTheAccuracyLimitPasses() {
         warmUp()
         assertEquals(1, send(fix(4_000, accuracyM = 40f)).size)
