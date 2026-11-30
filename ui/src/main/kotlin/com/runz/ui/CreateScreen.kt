@@ -22,6 +22,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.runz.ui.theme.RunZTheme
+import com.runz.core.Difficulty
+import com.runz.core.GameMode
 
 /**
  * @param map a map for the map box (FR-01), filled in by the app with RunMap from map/. Without one (in the
@@ -40,17 +48,19 @@ import com.runz.ui.theme.RunZTheme
 @Composable
 fun CreateScreen(
     onDismiss: () -> Unit,
-    onStartRun: () -> Unit,
+    onStartRun: (GameMode, Difficulty) -> Unit,
+    onModeSelected: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier,
     map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         CreateScreenContent(
             onDismiss = onDismiss,
-            onStartRun = {
+            onStartRun = { mode, difficulty ->
                 onDismiss()
-                onStartRun()
+                onStartRun(mode, difficulty)
             },
+            onModeSelected = onModeSelected,
             modifier = modifier,
             map = map,
         )
@@ -60,10 +70,15 @@ fun CreateScreen(
 @Composable
 fun CreateScreenContent(
     onDismiss: () -> Unit,
-    onStartRun: () -> Unit,
+    onStartRun: (GameMode, Difficulty) -> Unit,
+    onModeSelected: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier,
     map: (@Composable (Modifier) -> Unit)? = null,
 ) {
+    var mode by remember { mutableStateOf(GameMode.Endless) }
+    var difficulty by remember { mutableStateOf(Difficulty.Normal) }
+    var modeMenu by remember { mutableStateOf(false) }
+    var difficultyMenu by remember { mutableStateOf(false) }
     val dialogBackground = Color(0xFFD9D9D9)
     val cardBackground = Color(0xFFE6E6E6)
     val borderColor = Color.Black
@@ -130,12 +145,12 @@ fun CreateScreenContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Survival",
+                        text = when (mode) { GameMode.Endless -> "Endless"; GameMode.Distance -> "Distance"; GameMode.SupplyRun -> "Supply Run" },
                             fontSize = 14.sp,
                             color = Color.DarkGray
                         )
                         IconButton(
-                            onClick = { /* TODO: Open dropdown */ },
+                            onClick = { modeMenu = true },
                             modifier = Modifier.padding(0.dp)
                         ) {
                             Icon(
@@ -143,6 +158,12 @@ fun CreateScreenContent(
                                 contentDescription = "Select Gamemode",
                                 tint = LocalContentColor.current // Removes forced tint
                             )
+                        }
+                        DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
+                            GameMode.entries.forEach { item -> DropdownMenuItem(
+                                text = { Text(when (item) { GameMode.Endless -> "Endless"; GameMode.Distance -> "Distance"; GameMode.SupplyRun -> "Supply Run" }) },
+                                onClick = { mode = item; modeMenu = false; onModeSelected(item) },
+                            ) }
                         }
                     }
                 }
@@ -174,12 +195,13 @@ fun CreateScreenContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "medium",
+                        text = if (mode == GameMode.Endless) "not used" else difficulty.name.lowercase(),
                             fontSize = 14.sp,
                             color = Color.DarkGray
                         )
                         IconButton(
-                            onClick = { /* TODO: Open dropdown */ },
+                            onClick = { difficultyMenu = true },
+                            enabled = mode != GameMode.Endless,
                             modifier = Modifier.padding(0.dp)
                         ) {
                             Icon(
@@ -187,6 +209,12 @@ fun CreateScreenContent(
                                 contentDescription = "Select Difficulty",
                                 tint = LocalContentColor.current // Removes forced tint
                             )
+                        }
+                        DropdownMenu(expanded = difficultyMenu, onDismissRequest = { difficultyMenu = false }) {
+                            Difficulty.entries.forEach { item -> DropdownMenuItem(
+                                text = { Text(item.name.lowercase()) },
+                                onClick = { difficulty = item; difficultyMenu = false },
+                            ) }
                         }
                     }
                 }
@@ -200,13 +228,17 @@ fun CreateScreenContent(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Survival",
+                        text = when (mode) { GameMode.Endless -> "Endless"; GameMode.Distance -> "Distance"; GameMode.SupplyRun -> "Supply Run" },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
                 Text(
-                    text = "Objective: You have to run in an endless challenge where your goal is to stay alive for as long as possible, while more and more zombies steadily join the chase behind you as time goes on.",
+                        text = when (mode) {
+                            GameMode.Endless -> "Objective: Stay alive as long as possible while more zombies join the chase."
+                            GameMode.Distance -> "Objective: Reach the distance goal before the zombies take all your lives."
+                            GameMode.SupplyRun -> "Objective: Collect five supplies, then reach the revealed warehouse."
+                        },
                     fontSize = 12.sp,
                     color = Color.Black,
                     lineHeight = 16.sp
@@ -247,7 +279,7 @@ fun CreateScreenContent(
                 )
 
                 TextButton(
-                    onClick = onStartRun,
+                    onClick = { onStartRun(mode, difficulty) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -271,7 +303,7 @@ private fun CreateScreenPreview() {
     RunZTheme {
         CreateScreenContent(
             onDismiss = {},
-            onStartRun = {},
+            onStartRun = { _, _ -> },
             modifier = Modifier.padding(16.dp)
         )
     }

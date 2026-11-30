@@ -38,7 +38,7 @@ class SimpleChaseEngine(
     private var paused = false
     private var state = ChaseState(emptyList(), null, false)
 
-    override fun start(at: Fix, difficulty: Difficulty) {
+    override fun start(at: Fix, difficulty: Difficulty, gameMode: com.runz.core.GameMode) {
         // Bearings in degrees clockwise from north: south-west, south, south-east.
         zombies = listOf(225.0, 180.0, 135.0).mapIndexed { id, bearing ->
             val rad = Math.toRadians(bearing)

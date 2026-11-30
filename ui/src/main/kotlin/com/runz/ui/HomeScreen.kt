@@ -42,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runz.ui.theme.RunZTheme
+import com.runz.core.GameMode
 
 /**
  * @param createMap the map in the Create Game box (FR-01), filled in by the app with RunMap from map/.
@@ -51,7 +52,8 @@ import com.runz.ui.theme.RunZTheme
  */
 @Composable
 fun HomeScreen(
-    onStart: () -> Unit,
+    onStart: (GameMode, com.runz.core.Difficulty) -> Unit,
+    onGameModeSelected: (GameMode) -> Unit = {},
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     createMap: (@Composable (Modifier) -> Unit)? = null,
@@ -274,10 +276,11 @@ fun HomeScreen(
         if (showCreateDialog) {
             CreateScreen(
                 onDismiss = { showCreateDialog = false },
-                onStartRun = {
+                onStartRun = { mode, difficulty ->
                     showCreateDialog = false
-                    onStart()
+                    onStart(mode, difficulty)
                 },
+                onModeSelected = onGameModeSelected,
                 map = createMap,
             )
         }
@@ -288,6 +291,6 @@ fun HomeScreen(
 @Composable
 private fun HomeScreenPreview() {
     RunZTheme {
-        HomeScreen(onStart = {}, onOpenSettings = {})
+        HomeScreen(onStart = { _, _ -> }, onOpenSettings = {})
     }
 }

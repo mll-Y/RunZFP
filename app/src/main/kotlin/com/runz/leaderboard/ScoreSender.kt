@@ -22,10 +22,10 @@ class ScoreSender(
     private val leaderboard: Leaderboard,
     private val displayName: () -> String?,
     private val scope: CoroutineScope,
-    private val mode: GameMode = GameMode.Endless,
 ) {
     fun send(summary: RunSummary) {
         val name = displayName()?.takeIf { it.isNotBlank() } ?: return
+        val mode = summary.gameMode
         val score = summary.score(mode)
         scope.launch {
             try {

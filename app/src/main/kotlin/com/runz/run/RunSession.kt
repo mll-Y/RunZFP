@@ -2,6 +2,8 @@ package com.runz.run
 
 import com.runz.core.ChaseEngine
 import com.runz.core.LocationSource
+import com.runz.core.GameMode
+import com.runz.core.Difficulty
 import com.runz.core.RunRepository
 import com.runz.core.RunState
 import com.runz.core.RunSummary
@@ -59,12 +61,21 @@ class RunSession(
      * Starts a new run. RunService calls this: it makes [source] and [runScope], and ends them when the run ends.
      * Returns null if there is already a run, still going or still showing its summary.
      */
-    fun startRun(source: LocationSource, chase: ChaseEngine, runScope: CoroutineScope): RunController? {
+    fun startRun(
+        source: LocationSource,
+        chase: ChaseEngine,
+        runScope: CoroutineScope,
+        gameMode: GameMode = GameMode.Endless,
+        difficulty: Difficulty = Difficulty.Normal,
+    ): RunController? {
         if (consentStore != null &&
             (!consentStore.consent.value.onboardingComplete || !consentStore.consent.value.canStartRun)
         ) return null
         if (run != null) return null
-        val controller = RunController(source, chase, repository, runScope, saveScope = scope, onFinished = onFinished)
+        val controller = RunController(
+            source, chase, repository, runScope, difficulty = difficulty, gameMode = gameMode,
+            saveScope = scope, onFinished = onFinished,
+        )
         run = controller
         showing = scope.launch { controller.snapshot.collect { _snapshot.value = it } }
         controller.start()
