@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,9 @@ import com.runz.ui.theme.RunZTheme
 
 /**
  * @param createMap the map in the Create Game box (FR-01), filled in by the app with RunMap from map/.
+ * @param scoreboard the board from Divs's server for the Scoreboard box (FR-15), from the app. Without one (in the
+ *  preview), the box shows its placeholder.
+ * @param onRetryScoreboard loads the board again after it couldn't be loaded.
  */
 @Composable
 fun HomeScreen(
@@ -51,6 +55,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     createMap: (@Composable (Modifier) -> Unit)? = null,
+    scoreboard: Scoreboard? = null,
+    onRetryScoreboard: () -> Unit = {},
 ) {
     val cardDark = Color(0xFF1E2229)
     val customBackground = Color(0xFF151515)
@@ -157,18 +163,26 @@ fun HomeScreen(
                     color = Color.White
                 )
 
-                // Placeholder container box for the future scoreboard content
+                // The board from Divs's server (FR-15), or the placeholder in the preview
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(100.dp),
+                        .heightIn(min = 100.dp, max = 260.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Scoreboard content goes here",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
+                    if (scoreboard != null) {
+                        ScoreboardContent(
+                            scoreboard = scoreboard,
+                            onRetry = onRetryScoreboard,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Scoreboard content goes here",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray
+                        )
+                    }
                 }
             }
         }

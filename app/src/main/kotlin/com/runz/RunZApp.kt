@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,6 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.leaderboard.LeaderboardState
+import com.runz.leaderboard.LeaderboardViewModel
+import com.runz.leaderboard.toScoreboard
 import com.runz.map.RunMap
 import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
@@ -24,10 +28,7 @@ import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
 
 /**
- * The screens of the app.
- *
- * TODO(Berk): a leaderboard screen. It shows LeaderboardViewModel's state (loading, the list, or couldn't load),
- *  with a tab for each Score that calls show(score). Then it gets a Screen here, opened from Home.
+ * The screens of the app. The leaderboard (FR-15) shows in Home's Scoreboard box.
  */
 enum class Screen { Home, Settings, Run, Summary }
 
@@ -42,7 +43,7 @@ fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
 }
 
 @Composable
-fun RunZApp(viewModel: RunViewModel = viewModel()) {
+fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel = viewModel()) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val consent by viewModel.consent.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -50,6 +51,12 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
     // The leaderboard name (FR-15), kept on the phone. ScoreSender sends a score only when there is one.
     val displayNames = (LocalContext.current.applicationContext as RunZApplication).displayNames
     val displayName by displayNames.name.collectAsStateWithLifecycle()
+    // FR-15: the board from Divs's server. It loads when the app opens, and again each time Home comes back
+    // (after a run, the runner's new score is on it).
+    val boardState by board.state.collectAsStateWithLifecycle()
+    LaunchedEffect(screen == Screen.Home) {
+        if (screen == Screen.Home && boardState !is LeaderboardState.Loading) board.show(boardState.mode)
+    }
     // FR-19: Start first checks for precise location, and asks for it if needed.
     val startRun = rememberStartWithLocation(onStart = viewModel::start)
 
@@ -67,6 +74,8 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 createMap = if (consent.useOpenFreeMap) {
                     { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) }
                 } else null,
+                scoreboard = boardState.toScoreboard(displayName),
+                onRetryScoreboard = { board.show(boardState.mode) },
             )
             Screen.Settings -> SettingsScreen(
                 consent = consent,

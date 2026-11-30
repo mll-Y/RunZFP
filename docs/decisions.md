@@ -154,7 +154,10 @@ Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's serv
 | The order | The server's | The app shows the board in the order the server gives it |
 | A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
 | Talking to the server | `HttpLeaderboard` in `data/` (Ilias, #19): `POST /leaderboard` with `displayName`, `score` and `gameMode`; `GET /leaderboard?mode=…&limit=…` | `FakeLeaderboard` (`app/`) stays for tests |
+| Where the board shows | In Home's Scoreboard box: the endless board, top 10, best first, with the runner's own line marked. It loads when the app opens and each time Home comes back, so a new score shows after a run. Without the server it says "Couldn't load the scoreboard. It needs the Fontys VPN." with Try again | The board was read from the server since #20, but no screen showed it (26 Nov 2026). Home already had the Scoreboard box. ui/ gets the board from the app, so it never talks to the server |
 
 Still open:
+- Reading the board asks no consent: it sends nothing about the runner, only the shared demo device id, to the group's own server (Ilias to confirm). The design of the board, and whether the summary's "scoreboard" box or a screen with a tab per game mode should show it too (Berk).
+- The server is reachable only inside the Fontys VPN, so a phone needs the VPN app for the board and for sending scores (Divs).
 - The settings screen's design (Berk) and the name rules (Berk and Ellia: the 20 characters, and the "use a nickname, not your real name" line). Scores already sent stay on the board when the name is removed, until deleting scores is done.
 - Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).
