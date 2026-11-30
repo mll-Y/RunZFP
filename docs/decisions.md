@@ -55,6 +55,7 @@ Two details follow from this:
 
 - `RunService` ends itself at Stop, so location tracking ends with the run (NFR-05). The summary is saved in a scope that lives as long as the app (`RunSession`), so ending the service right after Stop can't cut the save off.
 - The location permission is checked before the service starts (FR-19). From Android 14, a location foreground service started without it makes Android throw an error.
+- The phone's own location switch is checked too (26 Nov 2026). With precise location allowed but location switched off, a run used to start and wait for a GPS signal that never came ("GPS signal lost"). Now Start asks to turn location on and opens the phone's Location settings.
 - The app doesn't ask for the notification permission (Rafiq, 17 Nov 2026), so from Android 13 the service's "Run in progress" notification doesn't show. The runner can still see that location is in use: Android shows its own location indicator at the top of the screen. The run works either way.
 
 ## No backups
