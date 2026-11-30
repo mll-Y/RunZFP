@@ -16,6 +16,7 @@ data class RunSummary(
     val distanceM: Double,
     val escaped: Boolean,
     val zombiesEscaped: Int,
+    val gameMode: GameMode = GameMode.Endless,
 )
 
 /** Where run summaries are kept. Owner: Divs. The app uses HttpRunRepository (data/), which sends each run to the server. */

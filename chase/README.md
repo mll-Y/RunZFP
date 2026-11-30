@@ -4,7 +4,7 @@ The chase: where the zombies are and how they move toward the runner. It impleme
 
 | File | What it does |
 |---|---|
-| [`ZombieChaseEngine.kt`](src/main/kotlin/com/runz/chase/ZombieChaseEngine.kt) | The real chase: Denzel's endless mode, ported from his prototype's `ChaseManager`. Spawning, speeds, catches and lives, the safe limits, and what the run's state shows |
+| [`ZombieChaseEngine.kt`](src/main/kotlin/com/runz/chase/ZombieChaseEngine.kt) | The real chase: Denzel's AI and Endless, Distance and Supply Run modes, ported from his prototype's `ChaseManager`. Spawning, speeds, catches and lives, objectives, safe limits, and what the run's state shows |
 | [`ZombieAgent.kt`](src/main/kotlin/com/runz/chase/ZombieAgent.kt) | One zombie: Idle, Aggro, Search and Retreat, with a one-line `why` for each decision (FR-08) |
 | [`PathPredictor.kt`](src/main/kotlin/com/runz/chase/PathPredictor.kt), [`TacticBandit.kt`](src/main/kotlin/com/runz/chase/TacticBandit.kt), [`QPolicy.kt`](src/main/kotlin/com/runz/chase/QPolicy.kt) | The AI: where the runner is likely to go, which tactic works on this runner, and the trained Q-table (a copy of the prototype's `qtable.json` is in `src/main/resources`) |
 | [`ChaseModel.kt`](src/main/kotlin/com/runz/chase/ChaseModel.kt), [`ChaseModelText.kt`](src/main/kotlin/com/runz/chase/ChaseModelText.kt) | What the zombies learned, handed back at the end of a run, and the plain text it's kept as on the phone |
@@ -14,6 +14,8 @@ The chase: where the zombies are and how they move toward the runner. It impleme
 | [`SimpleChaseEngineTest.kt`](src/test/kotlin/com/runz/chase/SimpleChaseEngineTest.kt) | Tests for the fake |
 | [`TracePlaybackExampleTest.kt`](src/test/kotlin/com/runz/chase/TracePlaybackExampleTest.kt) | Plays the sample route through the chase, fix by fix. An example to copy for trace tests |
 | [`prototype/zombie-ai-js/`](prototype/zombie-ai-js/) | Denzel's JavaScript prototype of the chase, with its own tests: route prediction, tactics, the difficulty levels, and the Endless and Supply run modes. A reference for porting to Kotlin. Gradle doesn't build or test it |
+
+Distance mode ends at the selected difficulty's goal (1 km Easy, 1.5 km Normal, 2 km Hard). Supply Run generates five checkpoints around the start, then reveals a warehouse to reach. Both modes use the Easy, Normal and Hard chase profiles; Endless ignores difficulty.
 
 What the real chase covers, with the requirement IDs, is in the comments at the top of `ZombieChaseEngine.kt` and `SimpleChaseEngine.kt`. After a change to the prototype's endless mode, make the trace again with `node chase/prototype/parity/make-endless-trace.js` (from the repository root) and port the change until `PrototypeParityTest` passes.
 

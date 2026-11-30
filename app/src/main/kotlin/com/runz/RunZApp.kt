@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.core.GameMode
 import com.runz.leaderboard.LeaderboardState
 import com.runz.leaderboard.LeaderboardViewModel
 import com.runz.leaderboard.toScoreboard
@@ -54,11 +55,13 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
     // FR-15: the board from Divs's server. It loads when the app opens, and again each time Home comes back
     // (after a run, the runner's new score is on it).
     val boardState by board.state.collectAsStateWithLifecycle()
-    LaunchedEffect(screen == Screen.Home) {
-        if (screen == Screen.Home && boardState !is LeaderboardState.Loading) board.show(boardState.mode)
-    }
     // FR-19: Start first checks for precise location, and asks for it if needed.
-    val startRun = rememberStartWithLocation(onStart = viewModel::start)
+    var selectedMode by rememberSaveable { mutableStateOf(GameMode.Endless) }
+    var selectedDifficulty by rememberSaveable { mutableStateOf(com.runz.core.Difficulty.Normal) }
+    LaunchedEffect(screen, selectedMode) {
+        if (screen == Screen.Home) board.show(selectedMode)
+    }
+    val startRun = rememberStartWithLocation(onStart = { viewModel.start(selectedMode, selectedDifficulty) })
 
     BackHandler(enabled = screen == Screen.Settings && consent.onboardingComplete) { settingsOpen = false }
 
@@ -68,7 +71,12 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
             // FR-01: the map in Berk's screens. ui/ only has the slots, so it doesn't need the map library.
             // Before a run there is no position yet, so the Create Game box shows the whole country.
             Screen.Home -> HomeScreen(
-                onStart = { if (consent.canStartRun) startRun() else settingsOpen = true },
+                onStart = { mode, difficulty ->
+                    selectedMode = mode
+                    selectedDifficulty = difficulty
+                    if (consent.canStartRun) startRun() else settingsOpen = true
+                },
+                onGameModeSelected = { selectedMode = it },
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
                 createMap = if (consent.useOpenFreeMap) {
@@ -117,6 +125,7 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
             Screen.Summary -> snapshot.summary?.let {
                 SummaryScreen(
                     summary = it,
+                    mode = it.gameMode,
                     onDone = viewModel::reset,
                     modifier = modifier,
                     map = if (consent.useOpenFreeMap) { area ->

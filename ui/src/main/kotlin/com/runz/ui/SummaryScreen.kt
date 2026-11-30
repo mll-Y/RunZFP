@@ -48,7 +48,7 @@ fun SummaryScreen(
     onPlayAgain: () -> Unit = {},
     onShareRunData: () -> Unit = {},
     map: (@Composable (Modifier) -> Unit)? = null,
-    mode: GameMode = GameMode.Endless,
+    mode: GameMode = summary.gameMode,
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)

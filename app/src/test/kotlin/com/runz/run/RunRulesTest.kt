@@ -45,7 +45,7 @@ class RunRulesTest {
         private var fixes = 0
         var pauses = 0
         var resumes = 0
-        override fun start(at: Fix, difficulty: Difficulty) {}
+        override fun start(at: Fix, difficulty: Difficulty, gameMode: com.runz.core.GameMode) {}
         override fun onFix(fix: Fix): ChaseState = script(fixes++)
         override fun pause() { pauses++ }
         override fun resume() { resumes++ }

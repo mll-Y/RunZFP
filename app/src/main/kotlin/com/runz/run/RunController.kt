@@ -5,6 +5,7 @@ import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
+import com.runz.core.GameMode
 import com.runz.core.Geo
 import com.runz.core.LocationEvent
 import com.runz.core.LocationSource
@@ -71,6 +72,7 @@ class RunController(
     private val repository: RunRepository,
     private val scope: CoroutineScope,
     private val difficulty: Difficulty = Difficulty.Normal,
+    private val gameMode: GameMode = GameMode.Endless,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveScope: CoroutineScope = scope,
     private val onFinished: (RunSummary) -> Unit = {},
@@ -153,6 +155,7 @@ class RunController(
             escaped = escaped,
             // Placeholder rule until Denzel defines what an escape is. TODO(Denzel)
             zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
+            gameMode = gameMode,
         )
         _snapshot.value = current.copy(state = RunState.Finished, pausedBy = null, summary = summary)
         saveScope.launch { repository.save(summary) }
@@ -180,7 +183,7 @@ class RunController(
         if (current.state != RunState.Running) return // paused: fixes are ignored and the chase stays frozen
 
         if (!chaseStarted) {
-            chase.start(fix, difficulty)
+            chase.start(fix, difficulty, gameMode)
             chaseStarted = true
         }
         val chaseState = chase.onFix(fix)
