@@ -19,6 +19,7 @@ Which data, where it comes from, where it goes, how long it's kept, and who can 
 From the code so far (check each one):
 
 - GPS positions are kept in memory during a run only. The route on the map is gone at Reset (`RunSnapshot.route` in `app/.../run/RunController.kt`).
+- Once a run has started, and only when the runner has allowed the map, the app reads where the phone last knew it was (`lastKnownSpot` in `app/.../run/StartSpot.kt`), so the map's first view is on the runner. It isn't counted or kept, and the place itself isn't sent, but the map asks OpenFreeMap for the tiles around it, so OpenFreeMap sees that area.
 - Tracking ends with the run, because `RunService` ends itself at Stop (NFR-05).
 - What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. It is kept in memory on the phone and sent to Divs's server only when the runner opts in to run history (`ConsentAwareRunRepository`): `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm` and `clientAppVersion`.
 - The display name, if the runner sets one in Settings, is kept on the phone (`DisplayNameStore` in `app/`, the app's private settings file, no backups). At the end of each run it's sent to Divs's leaderboard with the score and the game mode, and nothing else (`ScoreSender`, `HttpLeaderboard` in `data/`). Without a name, nothing is sent.

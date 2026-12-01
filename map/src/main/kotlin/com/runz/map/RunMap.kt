@@ -58,7 +58,7 @@ private const val ZOMBIES = "zombies"
 private const val ROUTE = "route"
 
 /** How close the map starts: about a few streets around the runner. */
-private const val ZOOM = 16.0
+private const val ZOOM = MapCamera.RUN_ZOOM
 
 /** The space around the route on the summary, in dp, so the line doesn't touch the edges. */
 private const val FIT_PADDING_DP = 24
@@ -68,6 +68,7 @@ private const val FIT_PADDING_DP = 24
  * route so far as a line. While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
  * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
  * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
+ * [startAt] is where the map starts before the runner's first position: where the phone last knew it was.
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -85,16 +86,15 @@ fun RunMap(
     modifier: Modifier = Modifier,
     followRunner: Boolean = true,
     fitRoute: Boolean = false,
+    startAt: Fix? = null,
 ) {
     val context = LocalContext.current
     val mapView = remember {
         MapLibre.getInstance(context)
-        // Start where the runner is, or else on the whole country, so the map doesn't flash the whole world first.
-        val start = if (runner != null) {
-            CameraPosition.Builder().target(LatLng(runner.lat, runner.lon)).zoom(ZOOM).build()
-        } else {
-            CameraPosition.Builder().target(LatLng(MapCamera.START_LAT, MapCamera.START_LON)).zoom(MapCamera.START_ZOOM).build()
-        }
+        // Start on the runner, or where the phone last knew it was, or else on the whole country, so the map doesn't
+        // flash the whole world first, and the tiles around the runner already load while the GPS finds them.
+        val view = MapCamera.start(runner, startAt)
+        val start = CameraPosition.Builder().target(LatLng(view.lat, view.lon)).zoom(view.zoom).build()
         MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start)).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
