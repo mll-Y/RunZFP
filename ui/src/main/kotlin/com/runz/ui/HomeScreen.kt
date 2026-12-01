@@ -56,6 +56,7 @@ fun HomeScreen(
     val customBackground = Color(0xFF151515)
     val customRed = Color(0xFF800202)
     var showCreateDialog by remember { mutableStateOf(false) }
+    var selectedGamemode by remember { mutableStateOf("Survival") }
 
     // Root column with space-between layout
     Column(
@@ -73,7 +74,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(170.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.cover_runz),
@@ -107,17 +108,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(4) { index ->
-                        val modeTitle = when (index) {
-                            0 -> "Survival"
-                            1 -> "Supply Run"
-                            2 -> "Safe house"
-                            else -> "Horde escape"
+                        val (modeTitle, modeDrawable) = when (index) {
+                            0 -> "Survival" to R.drawable.survival_coverart
+                            1 -> "Supply Run" to R.drawable.supplyrun_coverart
+                            2 -> "Safe house" to R.drawable.safehouse_coverart
+                            else -> "Horde escape" to R.drawable.hordeescape_coverart
                         }
 
                         Card(
                             modifier = Modifier
                                 .height(110.dp)
-                                .width(130.dp),
+                                .width(170.dp)
+                                .clickable {
+                                    selectedGamemode = modeTitle
+                                    showCreateDialog = true
+                                },
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = cardDark)
                         ) {
@@ -125,6 +130,12 @@ fun HomeScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.BottomCenter
                             ) {
+                                Image(
+                                    painter = painterResource(id = modeDrawable),
+                                    contentDescription = modeTitle,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
                                 Text(
                                     text = modeTitle,
                                     modifier = Modifier.padding(8.dp),
@@ -193,7 +204,7 @@ fun HomeScreen(
                 ) {
                     Text(
                         "CREATE GAME",
-                        fontSize = 20.dp.value.sp,
+                        fontSize = 33.dp.value.sp,
                         color = Color.White
                     )
                 }
@@ -220,7 +231,7 @@ fun HomeScreen(
                         imageVector = Icons.Default.People,
                         contentDescription = "Friends List",
                         tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     )
                 }
 
@@ -235,7 +246,7 @@ fun HomeScreen(
                         imageVector = Icons.Default.Home,
                         contentDescription = "Home",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     )
                 }
 
@@ -250,7 +261,7 @@ fun HomeScreen(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Settings",
                         tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     )
                 }
             }
@@ -264,6 +275,7 @@ fun HomeScreen(
                     showCreateDialog = false
                     onStart()
                 },
+                initialGamemode = selectedGamemode,
                 map = createMap,
             )
         }
