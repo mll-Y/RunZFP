@@ -37,14 +37,16 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/** Where the map pictures (tiles) come from. */
+/** How the map looks, and where its pictures (tiles) come from. */
 object MapStyle {
     /**
-     * OpenFreeMap's "liberty" style, with OpenStreetMap data. A placeholder until Rafiq and Ellia choose the tile
-     * host. Whoever serves the tiles sees the phone's IP address and the area on screen, so the consent text must
-     * name them (Ellia, 17 Nov 2026). Changing the host is changing this one line.
+     * RunZ's own dark style (Rafiq, 30 Nov 2026), in the app (map/src/main/assets/runz-dark-premium.json). It's
+     * based on OpenFreeMap's Dark, with OpenStreetMap data, and its tiles, fonts and icons still come from
+     * OpenFreeMap. That host is a placeholder until Rafiq and Ellia choose one. Whoever serves the tiles sees the
+     * phone's IP address and the area on screen, so the consent text must name them (Ellia, 17 Nov 2026).
+     * Changing the look is changing the file; changing the host is changing the URLs in it.
      */
-    const val TILES = "https://tiles.openfreemap.org/styles/liberty"
+    const val TILES = "asset://runz-dark-premium.json"
 }
 
 private const val RUNNER = "runner"
