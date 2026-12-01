@@ -25,6 +25,7 @@ import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
 import com.runz.run.lastKnownSpot
+import com.runz.run.startSpotIfMapAllowed
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
 import com.runz.ui.SettingsScreen
@@ -106,7 +107,10 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
             // starts where the phone last knew it was, not on the whole country.
             Screen.Run -> {
                 val context = LocalContext.current
-                val startAt = remember { lastKnownSpot(context) }
+                // Only when the runner allowed the map: without it there's nothing to start on (Ilias, #35).
+                val startAt = remember(consent.useOpenFreeMap) {
+                    startSpotIfMapAllowed(consent.useOpenFreeMap) { lastKnownSpot(context) }
+                }
                 RunScreen(
                     state = snapshot.state,
                     runner = snapshot.runner,
