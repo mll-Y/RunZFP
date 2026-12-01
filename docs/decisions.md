@@ -135,6 +135,7 @@ Decided by Rafiq: MapLibre with OpenStreetMap data (16 Nov 2026, locked in on 17
 | Where it's shown | In Berk's screens, since 19 Nov 2026: the Create Game box, the Run screen and the Summary. Each has an optional map slot, and `app/RunZApp.kt` fills it with `RunMap`. Without one (in his previews) they show his placeholder, or the radar on the Run screen | The map is Raf's (project plan), so the `ui/` module doesn't need the map library. FR-01: the zombies as red dots on a map |
 | Before the first position | The map starts on the whole of the Netherlands. The Create Game box stays there, because there is no run yet | MapLibre's own start is the whole world, which flashed before the first fix. The box doesn't read the phone's location before a run: the app only uses location during a run |
 | The summary | Zoomed to the whole route (at least about 200 m across) | The runner sees where they went. The route is still the in-memory one, gone at Reset |
+| Moving the dots | The runner's and the zombies' dots glide from one GPS position to the next over 0.9 s, and the map follows the runner's dot (`MapGlide`, since 27 Nov 2026). More than 150 m away, a dot jumps straight there | Rafiq, 27 Nov 2026: "smoother and more consistent". Before, the dots jumped once a second |
 
 The cost: MapLibre's drawing code adds about 13 MB per kind of phone processor, and the app carries all four kinds for now.
 

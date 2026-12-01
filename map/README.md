@@ -7,6 +7,7 @@ The map before, during and after a run (FR-01, FR-05), drawn by MapLibre from Op
 | [`RunMap.kt`](src/main/kotlin/com/runz/map/RunMap.kt) | `RunMap`: the runner as a blue dot, the zombies as red dots and the route as a line, following the runner. Also `MapStyle.TILES`, where the map pictures come from |
 | [`MapGeoJson.kt`](src/main/kotlin/com/runz/map/MapGeoJson.kt) | Turns the runner, the zombies and the route into GeoJSON, the text MapLibre draws from |
 | [`MapCamera.kt`](src/main/kotlin/com/runz/map/MapCamera.kt) | Where the map looks: the start (the whole of the Netherlands) and the area around the whole route, for the summary |
+| [`MapGlide.kt`](src/main/kotlin/com/runz/map/MapGlide.kt) | The dots move smoothly from one GPS position to the next (0.9 s) instead of jumping; more than 150 m away, a dot jumps straight there |
 
 **Where the map pictures come from:** OpenFreeMap for now, as a placeholder. Whoever serves them sees the phone's IP address and the area on screen, so the consent text must name them. The group picks the host (Ellia's rules, 17 Nov 2026). Changing it is one line, `MapStyle.TILES`.
 

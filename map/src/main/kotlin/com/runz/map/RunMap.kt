@@ -1,6 +1,9 @@
 package com.runz.map
 
 import android.graphics.Color
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +65,7 @@ private const val FIT_PADDING_DP = 24
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
  * route so far as a line. While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
  * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
+ * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -91,7 +96,6 @@ fun RunMap(
         MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start)).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var centred by remember { mutableStateOf(false) }
     val fitPaddingPx = with(LocalDensity.current) { FIT_PADDING_DP.dp.roundToPx() }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
@@ -125,20 +129,48 @@ fun RunMap(
         onDispose { }
     }
 
-    LaunchedEffect(map, runner, zombies, route) {
+    // Each new position starts a glide from where the dots show now to where they are now.
+    val glide = remember { Animatable(1f) }
+    var fromRunner by remember { mutableStateOf(runner) }
+    var fromZombies by remember { mutableStateOf(zombies) }
+    var toRunner by remember { mutableStateOf(runner) }
+    var toZombies by remember { mutableStateOf(zombies) }
+    LaunchedEffect(runner, zombies) {
+        if (runner == toRunner && zombies == toZombies) return@LaunchedEffect
+        val t = glide.value // a new position while still moving: go on from where the dots are, without a jump back
+        fromRunner = MapGlide.runner(fromRunner, toRunner, t)
+        fromZombies = MapGlide.zombies(fromZombies, toZombies, t)
+        toRunner = runner
+        toZombies = zombies
+        glide.snapTo(0f)
+        glide.animateTo(1f, tween(MapGlide.MS, easing = LinearEasing))
+    }
+
+    // The route line and the summary's view change only with a new position.
+    LaunchedEffect(map, route) {
         val loaded = map ?: return@LaunchedEffect
         val style = loaded.style ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(MapGeoJson.route(route))
-        style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(zombies))
-        style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(runner))
         val area = if (fitRoute) MapCamera.bounds(route) else null
         if (area != null) {
             val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
             loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPaddingPx))
-        } else if (runner != null && followRunner) {
-            val update = CameraUpdateFactory.newLatLngZoom(LatLng(runner.lat, runner.lon), ZOOM)
-            if (centred) loaded.easeCamera(update) else loaded.moveCamera(update)
-            centred = true
+        }
+    }
+
+    // The dots, and the map following the runner, every frame of a glide.
+    LaunchedEffect(map) {
+        val loaded = map ?: return@LaunchedEffect
+        snapshotFlow {
+            val t = glide.value
+            MapGlide.runner(fromRunner, toRunner, t) to MapGlide.zombies(fromZombies, toZombies, t)
+        }.collect { (shownRunner, shownZombies) ->
+            val style = loaded.style ?: return@collect
+            style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(shownZombies))
+            style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(shownRunner))
+            if (shownRunner != null && followRunner && !fitRoute) {
+                loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(shownRunner.lat, shownRunner.lon), ZOOM))
+            }
         }
     }
 
