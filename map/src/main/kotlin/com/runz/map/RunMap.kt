@@ -51,6 +51,9 @@ object MapStyle {
      * Changing the look is changing the file; changing the host is changing the URLs in it.
      */
     const val TILES = "asset://runz-dark-premium.json"
+
+    /** The style's ground colour, shown while the style loads, so the map doesn't flash white or black first. */
+    val GROUND: Int get() = Color.rgb(0x15, 0x15, 0x18)
 }
 
 private const val RUNNER = "runner"
@@ -95,7 +98,7 @@ fun RunMap(
         // flash the whole world first, and the tiles around the runner already load while the GPS finds them.
         val view = MapCamera.start(runner, startAt)
         val start = CameraPosition.Builder().target(LatLng(view.lat, view.lon)).zoom(view.zoom).build()
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start)).apply { onCreate(null) }
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start).foregroundLoadColor(MapStyle.GROUND)).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     val fitPaddingPx = with(LocalDensity.current) { FIT_PADDING_DP.dp.roundToPx() }
