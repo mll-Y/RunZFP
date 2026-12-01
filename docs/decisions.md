@@ -84,6 +84,7 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 | The last life is gone | Denzel: 3 lives, one less after each catch | Ends by itself (Rafiq). The summary says not escaped |
 | The GPS signal is lost | Anatoli: lost after 45 seconds without a good position (`LocationFilter` in `location/gps/`) | Pauses by itself, and resumes by itself when the signal is back (Rafiq). A pause the runner chose stays until the runner resumes |
 | The runner is faster than running speed, for example on a bike | Denzel: the chase freezes above 22 km/h and goes on below 18 km/h (FR-21) | Doesn't count time or distance while frozen, the same as a pause (Rafiq) |
+| Positions come late or unevenly (inside, weak signal) | Anatoli: inside, a position can take about 10 s (#25) | The run clock ticks on its own every second between positions, up to 15 s after the last one, and the time between two positions still counts in full once the next one comes. It never goes backwards, and it stands still while paused or frozen and before the first position (Rafiq, 27 Nov 2026: "smoother and more consistent"). Before, it only moved when a position came in, so it stood still and then jumped |
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
 
