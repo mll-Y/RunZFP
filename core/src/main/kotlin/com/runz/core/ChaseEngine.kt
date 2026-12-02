@@ -31,7 +31,16 @@ data class ChaseState(
     val livesLeft: Int = 3,
     val frozen: Boolean = false,
     val outcome: ChaseOutcome? = null,
+    val distanceM: Double = 0.0,
+    val goalM: Double? = null,
+    val objective: String? = null,
+    val target: ChaseTarget? = null,
+    val suppliesCollected: Int = 0,
+    val suppliesTotal: Int = 0,
 )
+
+/** A location the runner is asked to reach in Supply Run mode. */
+data class ChaseTarget(val name: String, val lat: Double, val lon: Double)
 
 /**
  * Easy, Normal and Hard (Denzel, 16 Nov 2026): each level makes the zombies faster and better at predicting the
@@ -44,7 +53,7 @@ enum class Difficulty { Easy, Normal, Hard }
  * The skeleton's simple version is SimpleChaseEngine in the chase module.
  */
 interface ChaseEngine {
-    fun start(at: Fix, difficulty: Difficulty)
+    fun start(at: Fix, difficulty: Difficulty, gameMode: GameMode = GameMode.Endless)
 
     /**
      * Called on every new fix, about once a second, while the run is not paused.

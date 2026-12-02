@@ -42,7 +42,14 @@ internal data class ChaseConfig(
     val spawnEveryS: Double,
     val lookaheadS: Double,
     val minConfidence: Double,
+    val goalM: Double? = null,
 )
+
+internal fun configFor(difficulty: com.runz.core.Difficulty): ChaseConfig = when (difficulty) {
+    com.runz.core.Difficulty.Easy -> ChaseConfig(30.0, 5.0, 9.0, 2.0, 30.0, 30.0, 15.0, 1, 3, 150.0, 4.0, 0.6, 1_000.0)
+    com.runz.core.Difficulty.Normal -> ChaseConfig(20.0, 7.0, 12.0, 4.0, 70.0, 20.0, 20.0, 1, 5, 100.0, 8.0, 0.45, 1_500.0)
+    com.runz.core.Difficulty.Hard -> ChaseConfig(5.0, 9.0, 15.0, 6.0, 100.0, 20.0, 30.0, 2, 8, 60.0, 15.0, 0.3, 2_000.0)
+}
 
 /**
  * Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
@@ -52,3 +59,11 @@ internal val ENDLESS = ChaseConfig(
     graceS = 20.0, baseKmH = 7.0, maxKmH = 12.0, boostPer100m = 4.0, aggroM = 70.0, loseMarginM = 25.0, searchS = 20.0,
     startZombies = 1, maxZombies = 12, spawnEveryS = 90.0, lookaheadS = 10.0, minConfidence = 0.4,
 )
+
+internal const val SUPPLY_COUNT = 5
+internal const val CHECKPOINT_MIN_M = 150.0
+internal const val CHECKPOINT_MAX_M = 400.0
+internal const val WAREHOUSE_MIN_M = 300.0
+internal const val WAREHOUSE_MAX_M = 600.0
+internal const val PICKUP_MIN_M = 25.0
+internal const val PICKUP_MAX_M = 40.0

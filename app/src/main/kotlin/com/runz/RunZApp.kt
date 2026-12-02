@@ -5,53 +5,83 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.core.GameMode
+import com.runz.leaderboard.LeaderboardState
+import com.runz.leaderboard.LeaderboardViewModel
+import com.runz.leaderboard.shareStatus
+import com.runz.leaderboard.toScoreboard
 import com.runz.map.RunMap
 import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
+import com.runz.run.lastKnownSpot
+import com.runz.run.startSpotIfMapAllowed
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
+import com.runz.ui.gamemodeName
 
 /**
- * The screens of the app.
- *
- * TODO(Berk): a leaderboard screen. It shows LeaderboardViewModel's state (loading, the list, or couldn't load),
- *  with a tab for each Score that calls show(score). Then it gets a Screen here, opened from Home.
+ * The screens of the app. The leaderboard (FR-15) shows in Home's Scoreboard box.
  */
 enum class Screen { Home, Settings, Run, Summary }
 
 /**
- * Navigation: the screen follows the run state. Idle shows Home (or Settings), Running and Paused show Run,
- * Finished shows Summary. So Start, Pause, Resume and Stop move between screens by changing the run state.
+ * Navigation: the screen follows the run state. Idle shows Home, Running and Paused show Run, Finished shows
+ * Summary. So Start, Pause, Resume and Stop move between screens by changing the run state. Settings opens over
+ * Home, and over the Summary (to set a display name before sharing the run), never during a run.
  */
 fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
     RunState.Idle -> if (settingsOpen) Screen.Settings else Screen.Home
     RunState.Running, RunState.Paused -> Screen.Run
-    RunState.Finished -> Screen.Summary
+    RunState.Finished -> if (settingsOpen) Screen.Settings else Screen.Summary
 }
 
 @Composable
-fun RunZApp(viewModel: RunViewModel = viewModel()) {
+fun RunZApp(
+    viewModel: RunViewModel = viewModel(),
+    board: LeaderboardViewModel = viewModel {
+        LeaderboardViewModel((this[APPLICATION_KEY] as RunZApplication).leaderboard)
+    },
+) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val consent by viewModel.consent.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val screen = if (!consent.onboardingComplete) Screen.Settings else screenFor(snapshot.state, settingsOpen)
     // The leaderboard name (FR-15), kept on the phone. ScoreSender sends a score only when there is one.
-    val displayNames = (LocalContext.current.applicationContext as RunZApplication).displayNames
+    val app = LocalContext.current.applicationContext as RunZApplication
+    val displayNames = app.displayNames
     val displayName by displayNames.name.collectAsStateWithLifecycle()
+    // The summary's "share run data": the run's score goes to the leaderboard when the runner taps it.
+    val scores = app.scores
+    val shared by scores.latest.collectAsStateWithLifecycle()
+    // FR-15: the board from Divs's server. It loads when the app opens, and again each time Home comes back
+    // (after a run, the runner's new score is on it).
+    val boardState by board.state.collectAsStateWithLifecycle()
     // FR-19: Start first checks for precise location, and asks for it if needed.
-    val startRun = rememberStartWithLocation(onStart = viewModel::start)
+    var selectedMode by rememberSaveable { mutableStateOf(GameMode.Endless) }
+    var selectedDifficulty by rememberSaveable { mutableStateOf(com.runz.core.Difficulty.Normal) }
+    LaunchedEffect(screen, selectedMode) {
+        if (screen == Screen.Home) board.show(selectedMode)
+    }
+    val startRun = rememberStartWithLocation(onStart = { viewModel.start(selectedMode, selectedDifficulty) })
+    // The summary's "play again": the same game mode and difficulty, after the same location check as Start.
+    val playAgain = rememberStartWithLocation(
+        onStart = { viewModel.playAgain(snapshot.summary?.gameMode ?: selectedMode, selectedDifficulty) },
+    )
 
     BackHandler(enabled = screen == Screen.Settings && consent.onboardingComplete) { settingsOpen = false }
 
@@ -61,12 +91,19 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
             // FR-01: the map in Berk's screens. ui/ only has the slots, so it doesn't need the map library.
             // Before a run there is no position yet, so the Create Game box shows the whole country.
             Screen.Home -> HomeScreen(
-                onStart = { if (consent.canStartRun) startRun() else settingsOpen = true },
+                onStart = { mode, difficulty ->
+                    selectedMode = mode
+                    selectedDifficulty = difficulty
+                    if (consent.canStartRun) startRun() else settingsOpen = true
+                },
+                onGameModeSelected = { selectedMode = it },
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
                 createMap = if (consent.useOpenFreeMap) {
                     { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) }
                 } else null,
+                scoreboard = boardState.toScoreboard(displayName),
+                onRetryScoreboard = { board.show(boardState.mode) },
             )
             Screen.Settings -> SettingsScreen(
                 consent = consent,
@@ -83,33 +120,62 @@ fun RunZApp(viewModel: RunViewModel = viewModel()) {
                 displayName = displayName,
                 onSaveDisplayName = { displayNames.set(it) },
             )
-            // The zombies as red dots around the runner, with the route so far.
-            Screen.Run -> RunScreen(
-                state = snapshot.state,
-                runner = snapshot.runner,
-                chase = snapshot.chase,
-                distanceM = snapshot.distanceM,
-                elapsedS = snapshot.activeMs / 1000,
-                gpsLost = snapshot.gpsLost,
-                onPause = viewModel::pause,
-                onResume = viewModel::resume,
-                onStop = viewModel::stop,
-                modifier = modifier,
-                map = if (consent.useOpenFreeMap) { area ->
-                    RunMap(
-                        runner = snapshot.runner,
-                        zombies = snapshot.chase?.zombies.orEmpty(),
-                        route = snapshot.route,
-                        modifier = area,
-                    )
-                } else null,
-            )
+            // The zombies as red dots around the runner, with the route so far. Before the first GPS position the map
+            // starts where the phone last knew it was, not on the whole country.
+            Screen.Run -> {
+                val context = LocalContext.current
+                // Only when the runner allowed the map: without it there's nothing to start on (Ilias, #35).
+                val startAt = remember(consent.useOpenFreeMap) {
+                    startSpotIfMapAllowed(consent.useOpenFreeMap) { lastKnownSpot(context) }
+                }
+                RunScreen(
+                    state = snapshot.state,
+                    runner = snapshot.runner,
+                    chase = snapshot.chase,
+                    distanceM = snapshot.distanceM,
+                    elapsedS = snapshot.activeMs / 1000,
+                    gpsLost = snapshot.gpsLost,
+                    onPause = viewModel::pause,
+                    onResume = viewModel::resume,
+                    onStop = viewModel::stop,
+                    modifier = modifier,
+                    // Berk's HUD shows each game mode's own progress: supplies collected, or the distance left.
+                    gamemode = gamemodeName(selectedMode),
+                    suppliesCollected = snapshot.chase?.suppliesCollected ?: 0,
+                    suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 } ?: 5,
+                    safehouseRemainingM = snapshot.chase?.let { chase ->
+                        chase.goalM?.let { goal -> (goal - chase.distanceM).coerceAtLeast(0.0) }
+                    } ?: 0.0,
+                    map = if (consent.useOpenFreeMap) { area ->
+                        RunMap(
+                            runner = snapshot.runner,
+                            zombies = snapshot.chase?.zombies.orEmpty(),
+                            route = snapshot.route,
+                            modifier = area,
+                            startAt = startAt,
+                        )
+                    } else null,
+                )
+            }
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
             Screen.Summary -> snapshot.summary?.let {
                 SummaryScreen(
                     summary = it,
+                    mode = it.gameMode,
                     onDone = viewModel::reset,
                     modifier = modifier,
+                    onPlayAgain = {
+                        if (consent.canStartRun) {
+                            playAgain()
+                        } else { // as on Home: the choices in Settings come first
+                            viewModel.reset()
+                            settingsOpen = true
+                        }
+                    },
+                    share = shareStatus(it, displayName, shared),
+                    // Without a display name there's nothing to share under, so Settings opens to set one.
+                    // Back from Settings the summary is still there.
+                    onShareRunData = { if (displayName.isNullOrBlank()) settingsOpen = true else scores.share(it) },
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.route.lastOrNull(),

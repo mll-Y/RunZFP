@@ -74,7 +74,7 @@ class RunSessionTest {
     }
 
     @Test
-    fun eachFinishedRunIsHandedOnOnceForTheLeaderboard() = runTest {
+    fun eachFinishedRunIsHandedOnOnce() = runTest {
         val finished = mutableListOf<RunSummary>()
         val session = RunSession(backgroundScope, InMemoryRunRepository(), onFinished = { finished += it })
 
@@ -97,12 +97,39 @@ class RunSessionTest {
         advanceTimeBy(10_500)
         session.stop()
         runCurrent()
-        assertNull(startRun(session, serviceScope())) // the summary still shows
+        assertEquals(RunState.Finished, session.snapshot.value.state) // the summary shows
 
-        assertTrue(session.reset())
+        assertTrue(session.reset()) // "Back to menu"
         assertEquals(RunState.Idle, session.snapshot.value.state)
         assertNull(session.snapshot.value.summary)
         assertNotNull(startRun(session, serviceScope())) // a new run can start
+    }
+
+    @Test
+    fun playAgainGoesStraightFromTheSummaryToANewRun() = runTest {
+        val repository = InMemoryRunRepository()
+        val session = RunSession(backgroundScope, repository)
+
+        startRun(session, serviceScope())
+        advanceTimeBy(60_500)
+        session.stop()
+        runCurrent()
+        val first = session.snapshot.value.summary!!
+
+        assertNotNull(startRun(session, serviceScope())) // "play again": no Reset in between
+        runCurrent()
+        val again = session.snapshot.value
+        assertEquals(RunState.Running, again.state)
+        assertNull(again.summary) // the new run, from zero: nothing of the old one is left on screen
+        assertEquals(0.0, again.distanceM, 0.0)
+        assertEquals(listOf(route[0]), again.route) // only the new run's own first position
+
+        advanceTimeBy(30_500)
+        assertTrue(session.stop())
+        runCurrent()
+        val second = session.snapshot.value.summary!!
+        assertEquals(30L, second.durationS)
+        assertEquals(listOf(first, second), repository.all()) // both runs are kept, each once
     }
 
     @Test

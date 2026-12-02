@@ -1,6 +1,9 @@
 package com.runz.map
 
 import android.graphics.Color
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,14 +41,19 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/** Where the map pictures (tiles) come from. */
+/** How the map looks, and where its pictures (tiles) come from. */
 object MapStyle {
     /**
-     * OpenFreeMap's "liberty" style, with OpenStreetMap data. A placeholder until Rafiq and Ellia choose the tile
-     * host. Whoever serves the tiles sees the phone's IP address and the area on screen, so the consent text must
-     * name them (Ellia, 17 Nov 2026). Changing the host is changing this one line.
+     * RunZ's own dark style (Rafiq, 30 Nov 2026), in the app (map/src/main/assets/runz-dark-premium.json). It's
+     * based on OpenFreeMap's Dark, with OpenStreetMap data, and its tiles, fonts and icons still come from
+     * OpenFreeMap. That host is a placeholder until Rafiq and Ellia choose one. Whoever serves the tiles sees the
+     * phone's IP address and the area on screen, so the consent text must name them (Ellia, 17 Nov 2026).
+     * Changing the look is changing the file; changing the host is changing the URLs in it.
      */
-    const val TILES = "https://tiles.openfreemap.org/styles/liberty"
+    const val TILES = "asset://runz-dark-premium.json"
+
+    /** The style's ground colour, shown while the style loads, so the map doesn't flash white or black first. */
+    val GROUND: Int get() = Color.rgb(0x15, 0x15, 0x18)
 }
 
 private const val RUNNER = "runner"
@@ -52,7 +61,7 @@ private const val ZOMBIES = "zombies"
 private const val ROUTE = "route"
 
 /** How close the map starts: about a few streets around the runner. */
-private const val ZOOM = 16.0
+private const val ZOOM = MapCamera.RUN_ZOOM
 
 /** The space around the route on the summary, in dp, so the line doesn't touch the edges. */
 private const val FIT_PADDING_DP = 24
@@ -61,6 +70,8 @@ private const val FIT_PADDING_DP = 24
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
  * route so far as a line. While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
  * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
+ * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
+ * [startAt] is where the map starts before the runner's first position: where the phone last knew it was.
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -78,20 +89,18 @@ fun RunMap(
     modifier: Modifier = Modifier,
     followRunner: Boolean = true,
     fitRoute: Boolean = false,
+    startAt: Fix? = null,
 ) {
     val context = LocalContext.current
     val mapView = remember {
         MapLibre.getInstance(context)
-        // Start where the runner is, or else on the whole country, so the map doesn't flash the whole world first.
-        val start = if (runner != null) {
-            CameraPosition.Builder().target(LatLng(runner.lat, runner.lon)).zoom(ZOOM).build()
-        } else {
-            CameraPosition.Builder().target(LatLng(MapCamera.START_LAT, MapCamera.START_LON)).zoom(MapCamera.START_ZOOM).build()
-        }
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start)).apply { onCreate(null) }
+        // Start on the runner, or where the phone last knew it was, or else on the whole country, so the map doesn't
+        // flash the whole world first, and the tiles around the runner already load while the GPS finds them.
+        val view = MapCamera.start(runner, startAt)
+        val start = CameraPosition.Builder().target(LatLng(view.lat, view.lon)).zoom(view.zoom).build()
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).camera(start).foregroundLoadColor(MapStyle.GROUND)).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var centred by remember { mutableStateOf(false) }
     val fitPaddingPx = with(LocalDensity.current) { FIT_PADDING_DP.dp.roundToPx() }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
@@ -125,20 +134,48 @@ fun RunMap(
         onDispose { }
     }
 
-    LaunchedEffect(map, runner, zombies, route) {
+    // Each new position starts a glide from where the dots show now to where they are now.
+    val glide = remember { Animatable(1f) }
+    var fromRunner by remember { mutableStateOf(runner) }
+    var fromZombies by remember { mutableStateOf(zombies) }
+    var toRunner by remember { mutableStateOf(runner) }
+    var toZombies by remember { mutableStateOf(zombies) }
+    LaunchedEffect(runner, zombies) {
+        if (runner == toRunner && zombies == toZombies) return@LaunchedEffect
+        val t = glide.value // a new position while still moving: go on from where the dots are, without a jump back
+        fromRunner = MapGlide.runner(fromRunner, toRunner, t)
+        fromZombies = MapGlide.zombies(fromZombies, toZombies, t)
+        toRunner = runner
+        toZombies = zombies
+        glide.snapTo(0f)
+        glide.animateTo(1f, tween(MapGlide.MS, easing = LinearEasing))
+    }
+
+    // The route line and the summary's view change only with a new position.
+    LaunchedEffect(map, route) {
         val loaded = map ?: return@LaunchedEffect
         val style = loaded.style ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(MapGeoJson.route(route))
-        style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(zombies))
-        style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(runner))
         val area = if (fitRoute) MapCamera.bounds(route) else null
         if (area != null) {
             val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
             loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPaddingPx))
-        } else if (runner != null && followRunner) {
-            val update = CameraUpdateFactory.newLatLngZoom(LatLng(runner.lat, runner.lon), ZOOM)
-            if (centred) loaded.easeCamera(update) else loaded.moveCamera(update)
-            centred = true
+        }
+    }
+
+    // The dots, and the map following the runner, every frame of a glide.
+    LaunchedEffect(map) {
+        val loaded = map ?: return@LaunchedEffect
+        snapshotFlow {
+            val t = glide.value
+            MapGlide.runner(fromRunner, toRunner, t) to MapGlide.zombies(fromZombies, toZombies, t)
+        }.collect { (shownRunner, shownZombies) ->
+            val style = loaded.style ?: return@collect
+            style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(shownZombies))
+            style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(shownRunner))
+            if (shownRunner != null && followRunner && !fitRoute) {
+                loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(shownRunner.lat, shownRunner.lon), ZOOM))
+            }
         }
     }
 

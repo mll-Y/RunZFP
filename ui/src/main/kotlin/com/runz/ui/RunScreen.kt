@@ -93,6 +93,11 @@ fun RunScreen(
         ) {
             Text(if (isPaused) "Paused" else "Running", style = MaterialTheme.typography.headlineMedium)
             Text("${formatDuration(elapsedS)}   ${formatDistance(distanceM)}", style = MaterialTheme.typography.titleLarge)
+            chase?.objective?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+            chase?.target?.let { target ->
+                val targetDistance = runner?.let { Geo.distanceM(it.lat, it.lon, target.lat, target.lon) }
+                Text("Next: ${target.name}${targetDistance?.let { " · ${formatDistance(it)}" }.orEmpty()}")
+            }
             val nearest = chase?.nearestM
             Text(
                 when {

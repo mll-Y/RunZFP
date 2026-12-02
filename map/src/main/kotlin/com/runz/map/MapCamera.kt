@@ -11,6 +11,19 @@ object MapCamera {
     const val START_LON = 5.3
     const val START_ZOOM = 6.5
 
+    /** How close the map is during a run: about a few streets around the runner. */
+    const val RUN_ZOOM = 16.0
+
+    /** Where the map looks: a place and a zoom. */
+    data class View(val lat: Double, val lon: Double, val zoom: Double)
+
+    /**
+     * Where the map starts: on the [runner]; before the first GPS position of a run, where the phone last knew it
+     * was ([startAt]), so the run screen doesn't open on the whole country; or else the whole of the Netherlands.
+     */
+    fun start(runner: Fix?, startAt: Fix?): View =
+        (runner ?: startAt)?.let { View(it.lat, it.lon, RUN_ZOOM) } ?: View(START_LAT, START_LON, START_ZOOM)
+
     /**
      * The smallest area the summary zooms to, in degrees (about 200 m), so a very short route isn't shown at the
      * closest zoom.

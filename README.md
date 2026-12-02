@@ -48,7 +48,7 @@ Each folder is a Gradle module (a part of the project that builds on its own). T
 | [`map/`](map/) | Raf | `RunMap`: the map during and after a run (MapLibre with OpenStreetMap data), with the runner, the zombies and the route | Yes |
 | [`location/gps/`](location/) | Anatoli | `GpsLocationSource`, the real GPS, with `LocationFilter` for bad fixes and a lost signal. Done, not switched on in `RunParts` yet | Yes |
 | [`chase/`](chase/) | Denzel | `SimpleChaseEngine`, a fake chase, and example trace tests | No |
-| [`ui/`](ui/) | Berk | Placeholder screens: Home, Run, Summary, Settings and privacy (with the leaderboard name). Also the theme | Yes |
+| [`ui/`](ui/) | Berk | Placeholder screens: Home (with the scoreboard), Run, Summary, Settings and privacy (with the leaderboard name). Also the theme | Yes |
 | [`data/`](data/) | Divs | `HttpRunRepository` and `HttpLeaderboard`, Ilias's code that talks to Divs's server (`ServerConfig` has the address). `InMemoryRunRepository` keeps summaries in memory only, for tests and the map preview | Yes |
 | [`data/src/test/.../privacy/`](data/src/test/kotlin/com/runz/data/privacy/) | Ilias | One example privacy test (a run summary has no field for positions) | No |
 | [`privacy/`](privacy/) | Ilias | Consent: what the runner agreed to, as a draft with a fake. Not used by the app yet. The DPIA and the consent text are in [`docs/privacy/`](docs/privacy/) | No |
@@ -122,7 +122,7 @@ Every version number is in `gradle/libs.versions.toml`, except Gradle's own, whi
 
 - **Map:** MapLibre with OpenStreetMap data, in `map/` (decided 17 Nov 2026). The map pictures come from OpenFreeMap for now; who serves them is still open. Since 19 Nov 2026 the app shows it in Berk's screens: the Create Game box, the Run screen (the zombies as red dots around the runner) and the route on the Summary.
 - **GPS:** the app uses `GpsLocationSource` and its filter since 19 Nov 2026 (see `location/README.md`). Still to do: a run outside on a real phone. The app asks for precise location before a run (FR-19), and each run goes on in `RunService` with the screen off (NFR-04).
-- **The chase:** Denzel's endless mode, ported to Kotlin from his prototype (`chase/README.md`). His Distance and Supply run modes aren't ported yet. What the zombies learn is kept in a file on the phone between runs (`docs/decisions.md`, "The chase").
+- **The chase:** Denzel's AI and Endless, Distance and Supply Run modes are ported to Kotlin (`chase/README.md`). What the zombies learn is kept in a file on the phone between runs (`docs/decisions.md`, "The chase").
 - **Consent and the DPIA:** Ilias's card, in `privacy/` and `docs/privacy/`. The app doesn't ask for consent yet. Who does which part is in `privacy/README.md`.
 - **Accounts:** not in the skeleton. The backlog puts "create an account" at Highest, but the plan puts user accounts out of scope. This is still open.
 

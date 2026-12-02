@@ -11,8 +11,8 @@ class HttpRunRepositoryTest {
 
     @Test
     fun failedSaveIsHarmlessWhenServerIsUnreachable() = runTest {
-        // Points to an unreachable host to simulate disconnected EduCloud VPN
-        val repository = HttpRunRepository(baseUrl = "http://127.0.0.1:1")
+        // Points to an unreachable host to simulate no internet
+        val repository = HttpRunRepository(testRef, baseUrl = "http://127.0.0.1:1")
 
         val summary = RunSummary(
             startedAtMs = System.currentTimeMillis(),
@@ -22,7 +22,7 @@ class HttpRunRepositoryTest {
             zombiesEscaped = 4
         )
 
-        // Must not throw an exception when offline / without VPN
+        // Must not throw an exception when offline
         repository.save(summary)
 
         // Verify the summary was preserved in local memory
@@ -34,7 +34,7 @@ class HttpRunRepositoryTest {
 
     @Test
     fun deleteRemovesRunFromRepository() = runTest {
-        val repository = HttpRunRepository(baseUrl = "http://127.0.0.1:1")
+        val repository = HttpRunRepository(testRef, baseUrl = "http://127.0.0.1:1")
 
         val summary = RunSummary(
             startedAtMs = System.currentTimeMillis(),
@@ -63,12 +63,12 @@ class HttpRunRepositoryTest {
                 escaped = false,
                 zombiesEscaped = 2,
             )
-            HttpRunRepository(baseUrl = server.baseUrl).save(summary)
+            HttpRunRepository(testRef, baseUrl = server.baseUrl).save(summary)
 
             val request = server.requests.single()
             assertEquals("POST", request.method)
             assertEquals("/api/v1/runs", request.pathAndQuery)
-            assertEquals("demo-device-001", request.headers["x-user-ref"])
+            assertEquals("test-install-ref", request.headers["x-user-ref"])
             assertEquals("a1b2c3d4-0001", request.headers["idempotency-key"])
             assertEquals(
                 mapOf(

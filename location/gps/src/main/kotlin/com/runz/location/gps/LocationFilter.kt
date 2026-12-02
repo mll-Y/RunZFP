@@ -18,7 +18,8 @@ class LocationFilter(
     // Lost pauses the run so a short tunnel shouldnt count
     private val lostAfterMs: Long = 45_000,
     private val confirmFixes: Int = 3,
-    private val candidateGapMs: Long = 5_000, // more than this apart and they dont count as in a row
+    // more than this apart and they dont count as in a row. Inside a building wifi positions come about every 10 sec
+    private val candidateGapMs: Long = 15_000,
     private val smoothingMps: Double = 4.0, // higher follows turns faster but smooths less
 ) {
     private var startedAt = 0L

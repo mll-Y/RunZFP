@@ -5,6 +5,8 @@ import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
+import com.runz.core.GameMode
+import com.runz.core.ChaseTarget
 import com.runz.core.Zombie
 import kotlin.math.max
 import kotlin.math.min
@@ -23,8 +25,7 @@ import kotlin.random.Random
  *   when the runner stands still, zombies stop 35 m away; a GPS jump is ignored until 3 fixes agree.
  * - The AI: a route predictor, a tactic picker (direct, intercept, ambush) and the trained Q-table ("learned").
  *
- * Endless has no difficulty, so the [Difficulty] given to [start] is not used, and no timer: only the last life ends it.
- * Distance and Supply run, the prototype's other modes, aren't ported yet.
+ * Distance and Supply Run use the prototype's difficulty profiles and objectives. Endless has no difficulty or timer.
  *
  * @param model what the zombies learned on earlier runs ([end] hands it back), or null for a first run.
  * @param qTable the trained table for the "learned" tactic, or null to leave that tactic out.
@@ -42,7 +43,14 @@ class ZombieChaseEngine(
     private val predictor = PathPredictor(random, model?.predictor)
     private val bandit = TacticBandit(random, model?.tactics)
     internal val qPolicy: QPolicy? = qTable?.let(::QPolicy)
-    private val cfg = ENDLESS
+    private var cfg = ENDLESS
+    private var gameMode = GameMode.Endless
+    private var distanceM = 0.0
+    private var checkpoints = mutableListOf<Checkpoint>()
+    private var warehouse: LatLon? = null
+    private var suppliesCollected = 0
+
+    private data class Checkpoint(val name: String, val point: LatLon, var collected: Boolean = false)
 
     private var started = false
     private var zombies = mutableListOf<ZombieAgent>()
@@ -69,7 +77,9 @@ class ZombieChaseEngine(
     /** A fix far from the last one, and how many fixes in a row agree with it. */
     private class Jump(val lat: Double, val lon: Double, val n: Int)
 
-    override fun start(at: Fix, difficulty: Difficulty) {
+    override fun start(at: Fix, difficulty: Difficulty, gameMode: GameMode) {
+        this.gameMode = gameMode
+        cfg = if (gameMode == GameMode.Endless) ENDLESS else configFor(difficulty)
         started = true
         zombies = mutableListOf()
         nextId = 1
@@ -77,6 +87,10 @@ class ZombieChaseEngine(
         lives = Safe.LIVES
         over = false
         activeS = 0.0
+        distanceM = 0.0
+        checkpoints = mutableListOf()
+        warehouse = null
+        suppliesCollected = 0
         graceLeftS = 0.0
         vehiclePaused = false
         gpsWeak = false
@@ -122,6 +136,7 @@ class ZombieChaseEngine(
         trackRunner(fix, dt)
         lastFix = fix
         val pl = checkNotNull(runner)
+        val moved = if (last == null) 0.0 else ChaseGeo.distanceM(last.lat, last.lon, fix.lat, fix.lon)
 
         // FR-21: faster than running speed (a bike, a car) freezes the whole chase.
         if (pl.speedKmH > Safe.RUN_MAX_KMH) {
@@ -143,6 +158,11 @@ class ZombieChaseEngine(
         val hold = stillS >= Safe.STOPPED_AFTER_S
 
         activeS += dt // endless has no goal: only the last life ends it
+        if (moved < 60.0) distanceM += moved
+        if (goalReached(pl)) {
+            over = true
+            return state(outcome = ChaseOutcome.Escaped)
+        }
         graceLeftS = max(0.0, graceLeftS - dt)
         val grace = graceLeftS > 0
 
@@ -196,10 +216,44 @@ class ZombieChaseEngine(
         return min(Safe.CATCH_MAX_M, max(Safe.CATCH_MIN_M, Safe.CATCH_ACCURACY_FACTOR * acc))
     }
 
+    private fun goalReached(pl: Runner): Boolean = when (gameMode) {
+        GameMode.Endless -> false
+        GameMode.Distance -> distanceM >= (cfg.goalM ?: Double.POSITIVE_INFINITY)
+        GameMode.SupplyRun -> {
+            if (checkpoints.isEmpty()) createCheckpoints(pl)
+            val radius = min(PICKUP_MAX_M, max(PICKUP_MIN_M, Safe.CATCH_ACCURACY_FACTOR * pl.accuracyM))
+            if (warehouse == null) {
+                checkpoints.forEach { checkpoint ->
+                    if (!checkpoint.collected && ChaseGeo.distanceM(pl.lat, pl.lon, checkpoint.point.lat, checkpoint.point.lon) <= radius) {
+                        checkpoint.collected = true
+                        suppliesCollected++
+                    }
+                }
+                if (suppliesCollected == checkpoints.size) {
+                    val distance = WAREHOUSE_MIN_M + random() * (WAREHOUSE_MAX_M - WAREHOUSE_MIN_M)
+                    warehouse = ChaseGeo.destination(pl.lat, pl.lon, random() * 360.0, distance)
+                }
+                false
+            } else {
+                val destination = checkNotNull(warehouse)
+                ChaseGeo.distanceM(pl.lat, pl.lon, destination.lat, destination.lon) <= radius
+            }
+        }
+    }
+
+    private fun createCheckpoints(pl: Runner) {
+        val offset = random() * 360.0
+        checkpoints = MutableList(SUPPLY_COUNT) { index ->
+            val bearing = ChaseGeo.norm360(offset + index * (360.0 / SUPPLY_COUNT) + (random() - 0.5) * 40.0)
+            val distance = CHECKPOINT_MIN_M + random() * (CHECKPOINT_MAX_M - CHECKPOINT_MIN_M)
+            Checkpoint("Supply ${index + 1}", ChaseGeo.destination(pl.lat, pl.lon, bearing, distance))
+        }
+    }
+
     /** FR-04: the farther away, the faster, but capped. Endless adds +1 km/h per 10 minutes, at most +3. */
     internal fun speedFor(d: Double, cfg: ChaseConfig): Double {
         val far = max(0.0, d - catchRadiusM())
-        val ramp = min(3.0, activeS / 600)
+        val ramp = if (gameMode == GameMode.Endless) min(3.0, activeS / 600) else 0.0
         return min(min(cfg.maxKmH + ramp, Safe.ZOMBIE_ABS_MAX_KMH), cfg.baseKmH + ramp + (cfg.boostPer100m * far) / 100)
     }
 
@@ -318,15 +372,33 @@ class ZombieChaseEngine(
         return lastSector
     }
 
-    private fun state(): ChaseState {
+    private fun state(outcome: ChaseOutcome? = if (over) ChaseOutcome.OutOfLives else null): ChaseState {
         val pl = runner
+        val target = when {
+            gameMode != GameMode.SupplyRun || pl == null -> null
+            warehouse != null -> ChaseTarget("Warehouse", warehouse!!.lat, warehouse!!.lon)
+            else -> checkpoints.filterNot { it.collected }
+                .minByOrNull { ChaseGeo.distanceM(pl.lat, pl.lon, it.point.lat, it.point.lon) }
+                ?.let { ChaseTarget(it.name, it.point.lat, it.point.lon) }
+        }
+        val objective = when (gameMode) {
+            GameMode.Endless -> "Endless · ${activeS.toLong() / 60}:${(activeS.toLong() % 60).toString().padStart(2, '0')} · ${distanceM.toInt()} m"
+            GameMode.Distance -> "Run ${distanceM.toInt()} / ${cfg.goalM?.toInt() ?: 0} m"
+            GameMode.SupplyRun -> if (warehouse != null) "All supplies collected: reach the warehouse" else "Collect supplies: $suppliesCollected/$SUPPLY_COUNT"
+        }
         return ChaseState(
             zombies = zombies.map { Zombie(it.id, it.lat, it.lon) },
             nearestM = if (pl == null) null else zombies.minOfOrNull { it.distTo(pl.lat, pl.lon) },
             caught = caughtThisFix,
             livesLeft = lives,
             frozen = vehiclePaused,
-            outcome = if (over) ChaseOutcome.OutOfLives else null,
+            outcome = outcome,
+            distanceM = distanceM,
+            goalM = cfg.goalM,
+            objective = objective,
+            target = target,
+            suppliesCollected = suppliesCollected,
+            suppliesTotal = if (gameMode == GameMode.SupplyRun) SUPPLY_COUNT else 0,
         )
     }
 

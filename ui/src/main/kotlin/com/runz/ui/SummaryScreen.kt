@@ -36,9 +36,34 @@ import com.runz.core.score
 import com.runz.ui.theme.RunZTheme
 
 /**
+ * Where sharing this run's score to the leaderboard is (FR-15). The app works it out; the summary only shows it
+ * on its "share run data" button.
+ *
+ * @property label the button's text.
+ * @property canTap false while the score is being sent and once it's sent, so a run is never sent twice.
+ */
+enum class ShareStatus(val label: String, val canTap: Boolean) {
+    /** Not shared yet. A tap sends the score. */
+    Ready("share run data", canTap = true),
+
+    /** The runner has no display name yet. A tap opens Settings to set one. */
+    NeedsName("set a name to share", canTap = true),
+
+    Sending("sharing…", canTap = false),
+
+    Shared("shared to the leaderboard", canTap = false),
+
+    /** The server couldn't be reached. A tap tries again. */
+    Failed("couldn't share, tap to try again", canTap = true),
+}
+
+/**
  * @param map the run's route on a map (FR-01), filled in by the app with RunMap from map/. The route is in memory
  *  only and never part of [summary]. Without one (in the preview), the box shows a placeholder.
  * @param mode the game mode the run was played in. The score shown is the one its leaderboard gets.
+ * @param onPlayAgain starts a new run in the same game mode, straight from here.
+ * @param share what the "share run data" button says: not shared yet, being sent, shared, or couldn't be sent.
+ * @param onShareRunData sends this run's score to the leaderboard. Only called while [share] can be tapped.
  */
 @Composable
 fun SummaryScreen(
@@ -48,7 +73,8 @@ fun SummaryScreen(
     onPlayAgain: () -> Unit = {},
     onShareRunData: () -> Unit = {},
     map: (@Composable (Modifier) -> Unit)? = null,
-    mode: GameMode = GameMode.Endless,
+    mode: GameMode = summary.gameMode,
+    share: ShareStatus = ShareStatus.Ready,
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)
@@ -162,12 +188,12 @@ fun SummaryScreen(
                 modifier = Modifier
                     .background(cardBackground)
                     .border(1.dp, Color.DarkGray)
-                    .clickable { onShareRunData() }
+                    .clickable(enabled = share.canTap) { onShareRunData() }
                     .padding(horizontal = 20.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "share run data",
+                    text = share.label,
                     fontSize = 15.sp,
                     color = Color.Black
                 )

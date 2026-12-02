@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit
  *
  * RESILIENCY GUARANTEE:
  * All network operations are wrapped in safe error handlers.
- * Ending a run without the EduCloud VPN will NEVER crash the app. The run summary
+ * Ending a run without a network will NEVER crash the app. The run summary
  * is preserved locally in memory so the runner's session is never lost.
  *
  * MINIMIZED TELEMETRY (Ellia's Rule & PR-01, PR-02):
@@ -29,10 +29,15 @@ import java.time.temporal.ChronoUnit
  * The pace comes from core's Pace, so the phone and the server use one formula.
  * Leaves out: caloriesKcal (requires body weight -> sensitive health data) and activeMinutes (redundant).
  * Never transmits or stores GPS coordinates or routes.
+ *
+ * Every request goes under this install's own reference (`X-User-Ref`, see [InstallRef]), so the server keeps
+ * each phone's runs apart.
  */
 class HttpRunRepository(
+    private val userRef: () -> String,
     private val localFallback: InMemoryRunRepository = InMemoryRunRepository(),
     private val baseUrl: String = ServerConfig.BASE_URL,
+    private val access: ServerAccess = ServerConfig.access,
 ) : RunRepository {
 
     private val mutex = Mutex()
@@ -55,7 +60,8 @@ class HttpRunRepository(
                     requestMethod = "POST"
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                    setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
+                    access.applyTo(this)
                     // runId is used as Idempotency-Key to eliminate duplicate database rows (AT-04)
                     setRequestProperty("Idempotency-Key", summary.runId)
                     connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
@@ -72,8 +78,8 @@ class HttpRunRepository(
                     System.err.println("Divs server rejected run (HTTP $status): $err")
                 }
             } catch (e: Exception) {
-                // Harmless failure: No VPN or network down. Catches ConnectException/SocketTimeoutException
-                System.err.println("Offline or EduCloud VPN disconnected. Run saved locally without crash: ${e.message}")
+                // Harmless failure: network down. Catches ConnectException/SocketTimeoutException
+                System.err.println("Offline. Run saved locally without crash: ${e.message}")
             }
         }
     }
@@ -104,7 +110,8 @@ class HttpRunRepository(
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
+                access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
@@ -116,7 +123,7 @@ class HttpRunRepository(
                 mutex.withLock { localRuns.toList() }
             }
         } catch (e: Exception) {
-            // VPN or network unavailable: fall back to local runs
+            // Network unavailable: fall back to local runs
             mutex.withLock { localRuns.toList() }
         }
     }
@@ -132,7 +139,8 @@ class HttpRunRepository(
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "DELETE"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
+                access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
@@ -142,14 +150,15 @@ class HttpRunRepository(
                 System.err.println("Server delete returned HTTP $status for runId $runId")
             }
         } catch (e: Exception) {
-            System.err.println("Could not delete run on server (offline/VPN): ${e.message}")
+            System.err.println("Could not delete run on server (offline): ${e.message}")
         }
     }
 
     override suspend fun deleteAll() = withContext(Dispatchers.IO) {
         val ids = linkedSetOf<String>()
-        // The prototype server currently uses one shared demo device ID. Never enumerate and delete every
-        // record returned for that ID; delete only run IDs this repository instance actually submitted.
+        // Deletes only the run IDs this repository instance submitted. Until 2 Dec 2026 every phone shared one
+        // reference on the server, so listing and deleting everything under it would have hit other phones' runs.
+        // Each install has its own reference now; whether to list and delete all of it is still open (Ilias, Divs).
         mutex.withLock { ids += localRuns.map { it.runId } }
         // Delete known server records one by one; also clears the on-device in-memory history.
         ids.forEach { delete(it) }

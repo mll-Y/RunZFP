@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.runz.core.GameMode
 import com.runz.core.Leaderboard
 import com.runz.core.LeaderboardEntry
-import com.runz.run.RunParts
+import com.runz.ui.Scoreboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,15 +20,16 @@ sealed interface LeaderboardState {
     data class Loading(override val mode: GameMode) : LeaderboardState
     data class Loaded(override val mode: GameMode, val entries: List<LeaderboardEntry>) : LeaderboardState
 
-    /** The leaderboard couldn't be loaded, for example without the VPN. The screen can offer to try again. */
+    /** The leaderboard couldn't be loaded, for example without internet. The screen can offer to try again. */
     data class Failed(override val mode: GameMode) : LeaderboardState
 }
 
 /**
- * What the leaderboard screen talks to (FR-15). There is one board per game mode, so the screen's tabs are
- * game modes; the MVP has one, endless. Which [Leaderboard] it uses (a fake for now) is in RunParts.
+ * What the Scoreboard on Home talks to (FR-15). There is one board per game mode; the MVP has one, endless, so
+ * Home shows that one (a leaderboard screen with a tab per game mode could use [show] too). RunZApp gives it the
+ * app's [Leaderboard] (`RunZApplication.leaderboard`): Divs's server.
  */
-class LeaderboardViewModel(private val leaderboard: Leaderboard = RunParts.leaderboard()) : ViewModel() {
+class LeaderboardViewModel(private val leaderboard: Leaderboard) : ViewModel() {
     private val _state = MutableStateFlow<LeaderboardState>(LeaderboardState.Loading(FIRST_MODE))
     val state: StateFlow<LeaderboardState> = _state.asStateFlow()
 
@@ -57,4 +58,14 @@ class LeaderboardViewModel(private val leaderboard: Leaderboard = RunParts.leade
         val FIRST_MODE = GameMode.Endless
         const val LIMIT = 10
     }
+}
+
+/**
+ * What Home's Scoreboard box shows for [this] state. [yourName] is the runner's nickname, so their own line can be
+ * marked, or null when they haven't set one.
+ */
+fun LeaderboardState.toScoreboard(yourName: String?): Scoreboard = when (this) {
+    is LeaderboardState.Loading -> Scoreboard.Loading
+    is LeaderboardState.Loaded -> Scoreboard.Board(entries, yourName)
+    is LeaderboardState.Failed -> Scoreboard.Unavailable
 }

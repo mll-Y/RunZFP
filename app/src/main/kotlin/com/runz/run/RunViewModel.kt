@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.runz.RunZApplication
 import com.runz.core.RunState
+import com.runz.core.GameMode
 import com.runz.privacy.Consent
 import com.runz.privacy.canStartRun
 import com.runz.service.RunService
@@ -25,9 +26,20 @@ class RunViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Call only after the location check (FR-19): RunService can't start without precise location. */
-    fun start() {
+    fun start(gameMode: GameMode = GameMode.Endless, difficulty: com.runz.core.Difficulty = com.runz.core.Difficulty.Normal) {
         if (consent.value.onboardingComplete && consent.value.canStartRun && session.snapshot.value.state == RunState.Idle) {
-            RunService.start(getApplication())
+            RunService.start(getApplication(), gameMode, difficulty)
+        }
+    }
+
+    /**
+     * "play again" on the summary: a new run in the place of the finished one, without going through Home.
+     * Like [start], call it only after the location check (FR-19).
+     */
+    fun playAgain(gameMode: GameMode, difficulty: com.runz.core.Difficulty) {
+        val allowed = consent.value.onboardingComplete && consent.value.canStartRun
+        if (allowed && session.snapshot.value.state == RunState.Finished) {
+            RunService.start(getApplication(), gameMode, difficulty)
         }
     }
 

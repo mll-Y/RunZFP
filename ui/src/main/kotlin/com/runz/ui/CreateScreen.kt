@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.runz.core.Difficulty
+import com.runz.core.GameMode
 import com.runz.ui.theme.RunZTheme
 
 private val GamemodeOptions = listOf(
@@ -56,6 +58,32 @@ private val DifficultyOptions = listOf(
     "hard",
 )
 
+/**
+ * The game mode behind one of the screen's names, or null when no game mode is built for it yet (Horde escape).
+ * The app starts and scores a run by core's [GameMode]; the names are the screens' own.
+ * Safe house runs Denzel's distance mode: reach the distance before the lives are gone.
+ */
+fun gameModeFor(gamemode: String): GameMode? = when (gamemode) {
+    "Endless Survival", "Survival" -> GameMode.Endless
+    "Supply Run" -> GameMode.SupplyRun
+    "Safe house" -> GameMode.Distance
+    else -> null
+}
+
+/** The screens' name for a game mode: the other way round from [gameModeFor]. */
+fun gamemodeName(mode: GameMode): String = when (mode) {
+    GameMode.Endless -> "Endless Survival"
+    GameMode.SupplyRun -> "Supply Run"
+    GameMode.Distance -> "Safe house"
+}
+
+/** The chase's difficulty for one of the three names in the dropdown. */
+internal fun difficultyFor(difficulty: String): Difficulty = when (difficulty) {
+    "easy" -> Difficulty.Easy
+    "hard" -> Difficulty.Hard
+    else -> Difficulty.Normal
+}
+
 private fun gamemodeObjectiveText(gamemode: String): String = when (gamemode) {
     "Supply Run" ->
         "Objective: Collect supplies across checkpoints and make it to extraction while managing zombie pressure along the route."
@@ -68,13 +96,16 @@ private fun gamemodeObjectiveText(gamemode: String): String = when (gamemode) {
 }
 
 /**
+ * @param onStartRun starts a run in the chosen game mode and difficulty.
+ * @param onModeSelected tells the app which game mode is chosen, so Home's scoreboard can show that mode's board.
  * @param map a map for the map box (FR-01), filled in by the app with RunMap from map/. Without one (in the
  *  preview), the box shows a placeholder.
  */
 @Composable
 fun CreateScreen(
     onDismiss: () -> Unit,
-    onStartRun: () -> Unit,
+    onStartRun: (GameMode, Difficulty) -> Unit,
+    onModeSelected: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier,
     initialGamemode: String = "Survival",
     map: (@Composable (Modifier) -> Unit)? = null,
@@ -85,10 +116,11 @@ fun CreateScreen(
     ) {
         CreateScreenContent(
             onDismiss = onDismiss,
-            onStartRun = {
+            onStartRun = { mode, difficulty ->
                 onDismiss()
-                onStartRun()
+                onStartRun(mode, difficulty)
             },
+            onModeSelected = onModeSelected,
             modifier = modifier,
             initialGamemode = initialGamemode,
             map = map,
@@ -99,7 +131,8 @@ fun CreateScreen(
 @Composable
 fun CreateScreenContent(
     onDismiss: () -> Unit,
-    onStartRun: () -> Unit,
+    onStartRun: (GameMode, Difficulty) -> Unit,
+    onModeSelected: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier,
     initialGamemode: String = "Survival",
     map: (@Composable (Modifier) -> Unit)? = null,
@@ -115,6 +148,11 @@ fun CreateScreenContent(
 
     var selectedDifficulty by remember { mutableStateOf("medium") }
     var difficultyExpanded by remember { mutableStateOf(false) }
+
+    // The game mode the run starts in, or null when the chosen name has none yet: then Start Run is off.
+    val mode = gameModeFor(selectedGamemode)
+    // Endless has no difficulty levels (the chase doesn't use one there), so the dropdown says so and stays shut.
+    val usesDifficulty = mode != GameMode.Endless
 
     Card(
         modifier = modifier
@@ -213,6 +251,7 @@ fun CreateScreenContent(
                             onClick = {
                                 selectedGamemode = option
                                 gamemodeExpanded = false
+                                gameModeFor(option)?.let(onModeSelected)
                             }
                         )
                     }
@@ -229,7 +268,7 @@ fun CreateScreenContent(
                         .fillMaxWidth()
                         .height(42.dp)
                         .border(1.dp, borderColor, RoundedCornerShape(4.dp))
-                        .clickable { difficultyExpanded = true },
+                        .clickable(enabled = usesDifficulty) { difficultyExpanded = true },
                     colors = CardDefaults.cardColors(containerColor = cardBackground),
                     shape = RoundedCornerShape(4.dp)
                 ) {
@@ -250,7 +289,7 @@ fun CreateScreenContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = selectedDifficulty,
+                                text = if (usesDifficulty) selectedDifficulty else "not used",
                                 fontSize = 14.sp,
                                 color = Color.DarkGray
                             )
@@ -346,7 +385,8 @@ fun CreateScreenContent(
                 )
 
                 TextButton(
-                    onClick = onStartRun,
+                    onClick = { mode?.let { onStartRun(it, difficultyFor(selectedDifficulty)) } },
+                    enabled = mode != null,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -356,7 +396,7 @@ fun CreateScreenContent(
                         text = "Start Run",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = startGreen
+                        color = if (mode != null) startGreen else Color.Gray
                     )
                 }
             }
@@ -376,7 +416,7 @@ private fun CreateScreenPreview() {
         ) {
             CreateScreenContent(
                 onDismiss = {},
-                onStartRun = {}
+                onStartRun = { _, _ -> }
             )
         }
     }

@@ -16,6 +16,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.runz.RunZApplication
 import com.runz.core.RunState
+import com.runz.core.GameMode
+import com.runz.core.Difficulty
 import com.runz.run.RunController
 import com.runz.run.RunParts
 import kotlinx.coroutines.CoroutineScope
@@ -47,16 +49,20 @@ class RunService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         showNotification()
-        if (run == null) startRun()
+        if (run == null) startRun(intent)
         return START_NOT_STICKY
     }
 
-    private fun startRun() {
+    private fun startRun(intent: Intent?) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val controller = (application as RunZApplication).session.startRun(
             source = RunParts.locationSource(this, scope),
             chase = RunParts.chaseEngine(this),
             runScope = scope,
+            gameMode = GameMode.entries.getOrNull(intent?.getIntExtra(EXTRA_GAME_MODE, GameMode.Endless.ordinal) ?: GameMode.Endless.ordinal)
+                ?: GameMode.Endless,
+            difficulty = Difficulty.entries.getOrNull(intent?.getIntExtra(EXTRA_DIFFICULTY, Difficulty.Normal.ordinal) ?: Difficulty.Normal.ordinal)
+                ?: Difficulty.Normal,
         )
         if (controller == null) { // there is already a run: nothing for this service to do
             scope.cancel()
@@ -108,19 +114,26 @@ class RunService : Service() {
     companion object {
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 1
+        private const val EXTRA_GAME_MODE = "game_mode"
+        private const val EXTRA_DIFFICULTY = "difficulty"
 
         /**
          * Starts a run in the background. Without precise location (FR-19) it does nothing and returns false,
          * because the service can't start without it.
          */
-        fun start(context: Context): Boolean {
+        fun start(context: Context, gameMode: GameMode = GameMode.Endless, difficulty: Difficulty = Difficulty.Normal): Boolean {
             val consentAllowsRun = (context.applicationContext as? RunZApplication)
                 ?.consentStore?.consent?.value?.let { it.onboardingComplete && it.oldEnough && it.agreed } == true
             if (!consentAllowsRun) return false
             val precise = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
             if (!precise) return false
-            ContextCompat.startForegroundService(context, Intent(context, RunService::class.java))
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, RunService::class.java)
+                    .putExtra(EXTRA_GAME_MODE, gameMode.ordinal)
+                    .putExtra(EXTRA_DIFFICULTY, difficulty.ordinal),
+            )
             return true
         }
     }

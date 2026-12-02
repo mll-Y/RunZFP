@@ -5,6 +5,7 @@ import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
+import com.runz.core.GameMode
 import com.runz.core.Geo
 import com.runz.core.LocationEvent
 import com.runz.core.LocationSource
@@ -13,10 +14,12 @@ import com.runz.core.RunState
 import com.runz.core.RunSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Why a run is paused. */
@@ -55,6 +58,9 @@ data class RunSnapshot(
  * - It ends by itself when the chase is over: the timer ran out (escaped) or the last life is gone.
  * - It pauses by itself when the GPS signal is lost, and resumes by itself when the signal is back.
  * - While the chase is frozen because the runner is too fast (FR-21), time and distance don't count.
+ * - The run clock ticks on its own between GPS positions, so it moves every second instead of stopping and jumping
+ *   when positions come late (Rafiq, 27 Nov 2026). It waits after [HOLD_AFTER_MS] without a position, and the time
+ *   between two positions still counts in full once the next one comes. It never goes backwards.
  *
  * Plain Kotlin with no Android code, so the whole run can be tested on a laptop (RunControllerTest, RunRulesTest).
  * Works with any LocationSource, ChaseEngine and RunRepository: the fakes now, the real ones later.
@@ -63,7 +69,7 @@ data class RunSnapshot(
  * @param scope where the run listens to the LocationSource. It may end right after the run finishes.
  * @param saveScope where the summary is saved at the end. RunSession passes one that lives as long as the app,
  *  so ending RunService right after the run finishes can't cut the save off.
- * @param onFinished gets the summary once, when the run ends. RunSession uses it to send the score to the leaderboard.
+ * @param onFinished gets the summary once, when the run ends.
  */
 class RunController(
     private val source: LocationSource,
@@ -71,6 +77,7 @@ class RunController(
     private val repository: RunRepository,
     private val scope: CoroutineScope,
     private val difficulty: Difficulty = Difficulty.Normal,
+    private val gameMode: GameMode = GameMode.Endless,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saveScope: CoroutineScope = scope,
     private val onFinished: (RunSummary) -> Unit = {},
@@ -79,6 +86,7 @@ class RunController(
     val snapshot: StateFlow<RunSnapshot> = _snapshot.asStateFlow()
 
     private var listening: Job? = null
+    private var ticking: Job? = null
     private var startedAtMs = 0L
     private var chaseStarted = false
     private var everCaught = false
@@ -89,14 +97,28 @@ class RunController(
      */
     private var lastCounted: Fix? = null
 
+    /** The running time counted from the positions' own times, as before the clock ticked on its own. */
+    private var countedMs = 0L
+
+    /** When ([clock]) the last counted position came in, or null while the clock waits (paused, frozen, no position yet). */
+    private var lastCountedAt: Long? = null
+
     fun start(): Boolean {
         if (!allowed(RunCommand.Start)) return false
         startedAtMs = clock()
         chaseStarted = false
         everCaught = false
         lastCounted = null
+        countedMs = 0L
+        lastCountedAt = null
         _snapshot.value = RunSnapshot(state = RunState.Running)
         listening = scope.launch { source.events.collect { onEvent(it) } }
+        ticking = scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                tick()
+            }
+        }
         // NFR-05: location is tracked only during a run: started here, stopped in finish().
         // The app only gets here after the location check (FR-19), inside RunService (NFR-04).
         source.start()
@@ -134,7 +156,7 @@ class RunController(
     private fun pauseFor(reason: PauseReason): Boolean {
         if (!allowed(RunCommand.Pause)) return false
         chase.pause()
-        lastCounted = null
+        stopCounting()
         _snapshot.update { it.copy(state = RunState.Paused, pausedBy = reason) }
         return true
     }
@@ -144,6 +166,8 @@ class RunController(
         source.stop()
         listening?.cancel()
         listening = null
+        ticking?.cancel()
+        ticking = null
         chase.end()
         val current = _snapshot.value
         val summary = RunSummary(
@@ -153,6 +177,7 @@ class RunController(
             escaped = escaped,
             // Placeholder rule until Denzel defines what an escape is. TODO(Denzel)
             zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
+            gameMode = gameMode,
         )
         _snapshot.value = current.copy(state = RunState.Finished, pausedBy = null, summary = summary)
         saveScope.launch { repository.save(summary) }
@@ -180,7 +205,7 @@ class RunController(
         if (current.state != RunState.Running) return // paused: fixes are ignored and the chase stays frozen
 
         if (!chaseStarted) {
-            chase.start(fix, difficulty)
+            chase.start(fix, difficulty, gameMode)
             chaseStarted = true
         }
         val chaseState = chase.onFix(fix)
@@ -188,19 +213,53 @@ class RunController(
 
         // FR-21: while the chase is frozen (too fast, for example on a bike), time and distance don't count, the same
         // as a pause. Counting starts again from the first fix after the freeze.
+        if (chaseState.frozen) stopCounting()
         val previous = if (chaseState.frozen) null else lastCounted
         lastCounted = if (chaseState.frozen) null else fix
         val addedM = previous?.let { Geo.distanceM(it, fix) } ?: 0.0
         val addedMs = previous?.let { (fix.timeMs - it.timeMs).coerceAtLeast(0) } ?: 0L
+        countedMs += addedMs
+        if (!chaseState.frozen) lastCountedAt = clock()
         _snapshot.value = current.copy(
             runner = fix,
             route = current.route + fix,
             chase = chaseState,
             distanceM = current.distanceM + addedM,
-            activeMs = current.activeMs + addedMs,
+            // The clock may already have ticked past this position's time. It never goes backwards.
+            activeMs = maxOf(current.activeMs, countedMs),
         )
 
         // The chase is over (the timer ran out, or the last life is gone), so the run ends by itself.
         chaseState.outcome?.let { finish(escaped = it == ChaseOutcome.Escaped) }
+    }
+
+    /** Moves the shown clock on between positions, up to [HOLD_AFTER_MS] after the last one. */
+    private fun tick() {
+        val since = lastCountedAt ?: return
+        val current = _snapshot.value
+        if (current.state != RunState.Running) return
+        val shown = countedMs + (clock() - since).coerceIn(0, HOLD_AFTER_MS)
+        if (shown > current.activeMs) _snapshot.value = current.copy(activeMs = shown)
+    }
+
+    /**
+     * Stops the clock where it shows now (a pause or a freeze), so it doesn't go backwards, and counting goes on from
+     * there with the next position.
+     */
+    private fun stopCounting() {
+        countedMs = maxOf(countedMs, _snapshot.value.activeMs)
+        lastCountedAt = null
+        lastCounted = null
+    }
+
+    companion object {
+        /** How often the shown clock moves on: often enough that each second shows on time. */
+        const val TICK_MS = 250L
+
+        /**
+         * How long the clock goes on without a position. Inside, a position can take about 10 s (Anatoli, #25),
+         * so the clock goes on through that. Longer than this, it waits until the next position comes.
+         */
+        const val HOLD_AFTER_MS = 15_000L
     }
 }

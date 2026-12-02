@@ -74,7 +74,7 @@ class LeaderboardViewModelTest {
 
     private fun entry(name: String) = LeaderboardEntry(rank = 1, displayName = name, score = 60)
 
-    /** Fails the first [failures] times, like a server that can't be reached without the VPN. */
+    /** Fails the first [failures] times, like a server that can't be reached without internet. */
     private class FlakyLeaderboard(private var failures: Int) : Leaderboard {
         override suspend fun top(mode: GameMode, limit: Int): List<LeaderboardEntry> {
             if (failures-- > 0) throw IOException("no route to host")

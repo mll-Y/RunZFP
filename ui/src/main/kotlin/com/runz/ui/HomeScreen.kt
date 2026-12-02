@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,16 +42,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runz.ui.theme.RunZTheme
+import com.runz.core.GameMode
 
 /**
  * @param createMap the map in the Create Game box (FR-01), filled in by the app with RunMap from map/.
+ * @param scoreboard the board from Divs's server for the Scoreboard box (FR-15), from the app. Without one (in the
+ *  preview), the box shows its placeholder.
+ * @param onRetryScoreboard loads the board again after it couldn't be loaded.
  */
 @Composable
 fun HomeScreen(
-    onStart: () -> Unit,
+    onStart: (GameMode, com.runz.core.Difficulty) -> Unit,
+    onGameModeSelected: (GameMode) -> Unit = {},
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     createMap: (@Composable (Modifier) -> Unit)? = null,
+    scoreboard: Scoreboard? = null,
+    onRetryScoreboard: () -> Unit = {},
 ) {
     val cardDark = Color(0xFF1E2229)
     val customBackground = Color(0xFF151515)
@@ -121,6 +129,8 @@ fun HomeScreen(
                                 .width(170.dp)
                                 .clickable {
                                     selectedGamemode = modeTitle
+                                    // The scoreboard below follows the chosen game mode.
+                                    gameModeFor(modeTitle)?.let(onGameModeSelected)
                                     showCreateDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
@@ -168,18 +178,26 @@ fun HomeScreen(
                     color = Color.White
                 )
 
-                // Placeholder container box for the future scoreboard content
+                // The board from Divs's server (FR-15), or the placeholder in the preview
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(100.dp),
+                        .heightIn(min = 100.dp, max = 260.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Scoreboard content goes here",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
+                    if (scoreboard != null) {
+                        ScoreboardContent(
+                            scoreboard = scoreboard,
+                            onRetry = onRetryScoreboard,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Scoreboard content goes here",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray
+                        )
+                    }
                 }
             }
         }
@@ -271,10 +289,11 @@ fun HomeScreen(
         if (showCreateDialog) {
             CreateScreen(
                 onDismiss = { showCreateDialog = false },
-                onStartRun = {
+                onStartRun = { mode, difficulty ->
                     showCreateDialog = false
-                    onStart()
+                    onStart(mode, difficulty)
                 },
+                onModeSelected = onGameModeSelected,
                 initialGamemode = selectedGamemode,
                 map = createMap,
             )
@@ -286,6 +305,6 @@ fun HomeScreen(
 @Composable
 private fun HomeScreenPreview() {
     RunZTheme {
-        HomeScreen(onStart = {}, onOpenSettings = {})
+        HomeScreen(onStart = { _, _ -> }, onOpenSettings = {})
     }
 }
