@@ -35,14 +35,15 @@ object RunParts {
         return ZombieChaseEngine(model = learned.load(), onEnd = { model -> thread(name = "save-chase-model") { learned.save(model) } })
     }
 
-    /** One for the whole app, so summaries are kept from run to run. */
-    fun repository(): RunRepository =
-        HttpRunRepository()
+    /**
+     * One for the whole app, so summaries are kept from run to run. [userRef] is this install's own reference on
+     * the server (InstallRef in data/): RunZApplication has the one the whole app uses.
+     */
+    fun repository(userRef: () -> String): RunRepository = HttpRunRepository(userRef)
 
-    /** One for the whole app: the leaderboard on Divs's server. */
-    fun leaderboard(): Leaderboard = serverLeaderboard
+    /** The leaderboard on Divs's server. RunZApplication keeps the one the whole app uses. */
+    fun leaderboard(userRef: () -> String): Leaderboard = HttpLeaderboard(userRef)
 
-    private val serverLeaderboard by lazy { HttpLeaderboard() }
     /** Wrap summary reads and saves in the runner's history choice. */
     fun historyRepository(repository: RunRepository, consentStore: ConsentStore): RunRepository =
         ConsentAwareRunRepository(repository, consentStore)

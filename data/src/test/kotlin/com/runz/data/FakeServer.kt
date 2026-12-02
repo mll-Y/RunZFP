@@ -4,6 +4,9 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.Collections
 
+/** A made-up install reference for the tests. The real one is random and kept on the phone ([InstallRef]). */
+val testRef = { "test-install-ref" }
+
 /**
  * A stand-in for Divs's server on this computer, for the tests: it answers every request with [status] and [body],
  * and keeps what it was sent. Use [use] so it's always stopped.

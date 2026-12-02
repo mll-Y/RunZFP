@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.runz.core.GameMode
 import com.runz.core.Leaderboard
 import com.runz.core.LeaderboardEntry
-import com.runz.run.RunParts
 import com.runz.ui.Scoreboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -27,10 +26,10 @@ sealed interface LeaderboardState {
 
 /**
  * What the Scoreboard on Home talks to (FR-15). There is one board per game mode; the MVP has one, endless, so
- * Home shows that one (a leaderboard screen with a tab per game mode could use [show] too). Which [Leaderboard] it
- * uses is in RunParts: Divs's server.
+ * Home shows that one (a leaderboard screen with a tab per game mode could use [show] too). RunZApp gives it the
+ * app's [Leaderboard] (`RunZApplication.leaderboard`): Divs's server.
  */
-class LeaderboardViewModel(private val leaderboard: Leaderboard = RunParts.leaderboard()) : ViewModel() {
+class LeaderboardViewModel(private val leaderboard: Leaderboard) : ViewModel() {
     private val _state = MutableStateFlow<LeaderboardState>(LeaderboardState.Loading(FIRST_MODE))
     val state: StateFlow<LeaderboardState> = _state.asStateFlow()
 

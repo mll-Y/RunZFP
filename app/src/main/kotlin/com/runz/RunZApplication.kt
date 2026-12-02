@@ -5,6 +5,8 @@ import com.runz.leaderboard.DisplayNameStore
 import com.runz.leaderboard.ScoreSender
 import com.runz.run.RunParts
 import com.runz.run.RunSession
+import com.runz.core.Leaderboard
+import com.runz.data.InstallRef
 import com.runz.data.PreferencesConsentStore
 import com.runz.privacy.Consent
 import kotlinx.coroutines.CoroutineScope
@@ -20,10 +22,19 @@ class RunZApplication : Application() {
     /** The runner's display name, set in the settings. ScoreSender sends a score only when there is one. */
     val displayNames: DisplayNameStore by lazy { DisplayNameStore(this) }
 
+    /**
+     * This install's own reference on Divs's server, sent with the runner's scores and run summaries so each phone
+     * has its own line on a board. A random ID, made the first time something is sent.
+     */
+    private val installRef by lazy { InstallRef(this) }
+
+    /** The leaderboard on Divs's server: Home's scoreboard reads it, and ScoreSender sends to it. */
+    val leaderboard: Leaderboard by lazy { RunParts.leaderboard(installRef::get) }
+
     /** Sends a run's score to the leaderboard when the runner taps "share run data" on the summary. */
-    val scores: ScoreSender by lazy { ScoreSender(RunParts.leaderboard(), displayNames::get, appScope) }
+    val scores: ScoreSender by lazy { ScoreSender(leaderboard, displayNames::get, appScope) }
     val consentStore by lazy { PreferencesConsentStore(this) }
-    private val runRepository by lazy { RunParts.repository() }
+    private val runRepository by lazy { RunParts.repository(installRef::get) }
     val session: RunSession by lazy {
         RunSession(
             appScope,

@@ -19,12 +19,15 @@ import java.net.URLEncoder
  *
  * PRIVACY SPECIFICATION (PR-06 & Ellia's Rules):
  * Transmits scores and nicknames only. Routes and precise coordinates are never included.
+ * A score goes under this install's own reference (`X-User-Ref`, see [InstallRef]), so each phone has its own line
+ * on a board. Reading a board sends no reference: it's the same board for everyone.
  *
  * Both calls throw when the server can't be reached (no network) or doesn't accept the
  * request, as the Leaderboard interface allows: ScoreSender drops a failed send, and the leaderboard screen shows
  * that the board couldn't load.
  */
 class HttpLeaderboard(
+    private val userRef: () -> String,
     private val baseUrl: String = ServerConfig.BASE_URL,
     private val access: ServerAccess = ServerConfig.access,
 ) : Leaderboard {
@@ -35,6 +38,7 @@ class HttpLeaderboard(
     override suspend fun submit(displayName: String, score: Long, mode: GameMode): Unit = withContext(Dispatchers.IO) {
         val conn = open("$baseUrl/leaderboard", "POST")
         try {
+            conn.setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
             conn.setRequestProperty("Content-Type", "application/json")
             conn.doOutput = true
             val payload = """{"displayName":${Json.string(displayName)},"score":$score,"gameMode":${Json.string(mode.id)}}"""
@@ -66,7 +70,6 @@ class HttpLeaderboard(
         (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             setRequestProperty("Accept", "application/json")
-            setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
             access.applyTo(this)
             connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
             readTimeout = ServerConfig.TIMEOUT_READ_MS
