@@ -44,7 +44,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.runz.ui.theme.RunZTheme
 
 private val GamemodeOptions = listOf(
-    "Survival",
+    "Endless Survival",
     "Supply Run",
     "Safe house",
     "Horde escape",

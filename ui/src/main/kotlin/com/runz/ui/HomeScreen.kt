@@ -109,7 +109,7 @@ fun HomeScreen(
                 ) {
                     items(4) { index ->
                         val (modeTitle, modeDrawable) = when (index) {
-                            0 -> "Survival" to R.drawable.survival_coverart
+                            0 -> "Endless Survival" to R.drawable.survival_coverart
                             1 -> "Supply Run" to R.drawable.supplyrun_coverart
                             2 -> "Safe house" to R.drawable.safehouse_coverart
                             else -> "Horde escape" to R.drawable.hordeescape_coverart
