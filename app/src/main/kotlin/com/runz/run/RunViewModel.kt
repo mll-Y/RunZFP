@@ -32,6 +32,17 @@ class RunViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * "play again" on the summary: a new run in the place of the finished one, without going through Home.
+     * Like [start], call it only after the location check (FR-19).
+     */
+    fun playAgain(gameMode: GameMode, difficulty: com.runz.core.Difficulty) {
+        val allowed = consent.value.onboardingComplete && consent.value.canStartRun
+        if (allowed && session.snapshot.value.state == RunState.Finished) {
+            RunService.start(getApplication(), gameMode, difficulty)
+        }
+    }
+
     fun pause() { session.pause() }
     fun resume() { session.resume() }
     fun stop() { session.stop() }

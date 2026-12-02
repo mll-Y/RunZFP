@@ -20,6 +20,6 @@ You can separately choose whether RunZ keeps your run history. If you agree, Run
 
 You can separately allow map tiles from **OpenFreeMap**. Its servers can see your device's IP address and the area shown on the map. Map requests are made only when you choose this.
 
-The leaderboard is optional. Setting a nickname is how you opt in. RunZ sends the nickname, score and game mode, never your route or GPS positions. Remove the nickname in Settings to stop sending future scores; scores already sent remain on the board for now.
+The leaderboard is optional. Setting a nickname is how you opt in. After a run, RunZ sends the nickname, score and game mode only when you tap "share run data", never your route or GPS positions. Remove the nickname in Settings to stop sending future scores; scores already sent remain on the board for now.
 
 This page appears when you first open RunZ and can be reviewed again in Settings. All choices are off on first launch. You can change them at any time in Settings. RunZ does not back up its data to cloud storage or copy it to a new phone. RunZ is a student prototype; the minimum age remains subject to the group's NFR-08 decision.

@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
  *
  * @param scope lives as long as the app. Summaries are saved in it, so a save isn't cut off when RunService ends.
  * @param repository one for the whole app, so summaries are kept from run to run.
- * @param onFinished gets each run's summary when the run ends. The app sends the score to the leaderboard with it.
+ * @param onFinished gets each run's summary when the run ends. The app doesn't use it since 2 Dec 2026: the score
+ *  goes to the leaderboard when the runner taps "share run data" on the summary (ScoreSender).
  */
 class RunSession(
     private val scope: CoroutineScope,
@@ -59,7 +60,8 @@ class RunSession(
 
     /**
      * Starts a new run. RunService calls this: it makes [source] and [runScope], and ends them when the run ends.
-     * Returns null if there is already a run, still going or still showing its summary.
+     * Returns null if a run is still going. A finished run that still shows its summary makes way for the new one:
+     * that's "play again" on the summary, so the screen goes straight from the summary to the new run.
      */
     fun startRun(
         source: LocationSource,
@@ -71,7 +73,11 @@ class RunSession(
         if (consentStore != null &&
             (!consentStore.consent.value.onboardingComplete || !consentStore.consent.value.canStartRun)
         ) return null
-        if (run != null) return null
+        val shown = run
+        if (shown != null) {
+            if (shown.snapshot.value.state != RunState.Finished) return null
+            forget()
+        }
         val controller = RunController(
             source, chase, repository, runScope, difficulty = difficulty, gameMode = gameMode,
             saveScope = scope, onFinished = onFinished,
@@ -92,10 +98,15 @@ class RunSession(
     fun reset(): Boolean {
         val controller = run ?: return false
         if (!controller.reset()) return false
+        forget()
+        _snapshot.value = RunSnapshot()
+        return true
+    }
+
+    /** Lets go of the finished run. Its summary is already saved, and its route was only ever in memory. */
+    private fun forget() {
         showing?.cancel()
         showing = null
         run = null
-        _snapshot.value = RunSnapshot()
-        return true
     }
 }

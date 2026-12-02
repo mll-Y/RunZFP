@@ -19,6 +19,7 @@ import com.runz.core.RunState
 import com.runz.core.GameMode
 import com.runz.leaderboard.LeaderboardState
 import com.runz.leaderboard.LeaderboardViewModel
+import com.runz.leaderboard.shareStatus
 import com.runz.leaderboard.toScoreboard
 import com.runz.map.RunMap
 import com.runz.privacy.canStartRun
@@ -37,13 +38,14 @@ import com.runz.ui.SummaryScreen
 enum class Screen { Home, Settings, Run, Summary }
 
 /**
- * Navigation: the screen follows the run state. Idle shows Home (or Settings), Running and Paused show Run,
- * Finished shows Summary. So Start, Pause, Resume and Stop move between screens by changing the run state.
+ * Navigation: the screen follows the run state. Idle shows Home, Running and Paused show Run, Finished shows
+ * Summary. So Start, Pause, Resume and Stop move between screens by changing the run state. Settings opens over
+ * Home, and over the Summary (to set a display name before sharing the run), never during a run.
  */
 fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
     RunState.Idle -> if (settingsOpen) Screen.Settings else Screen.Home
     RunState.Running, RunState.Paused -> Screen.Run
-    RunState.Finished -> Screen.Summary
+    RunState.Finished -> if (settingsOpen) Screen.Settings else Screen.Summary
 }
 
 @Composable
@@ -53,8 +55,12 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val screen = if (!consent.onboardingComplete) Screen.Settings else screenFor(snapshot.state, settingsOpen)
     // The leaderboard name (FR-15), kept on the phone. ScoreSender sends a score only when there is one.
-    val displayNames = (LocalContext.current.applicationContext as RunZApplication).displayNames
+    val app = LocalContext.current.applicationContext as RunZApplication
+    val displayNames = app.displayNames
     val displayName by displayNames.name.collectAsStateWithLifecycle()
+    // The summary's "share run data": the run's score goes to the leaderboard when the runner taps it.
+    val scores = app.scores
+    val shared by scores.latest.collectAsStateWithLifecycle()
     // FR-15: the board from Divs's server. It loads when the app opens, and again each time Home comes back
     // (after a run, the runner's new score is on it).
     val boardState by board.state.collectAsStateWithLifecycle()
@@ -65,6 +71,10 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
         if (screen == Screen.Home) board.show(selectedMode)
     }
     val startRun = rememberStartWithLocation(onStart = { viewModel.start(selectedMode, selectedDifficulty) })
+    // The summary's "play again": the same game mode and difficulty, after the same location check as Start.
+    val playAgain = rememberStartWithLocation(
+        onStart = { viewModel.playAgain(snapshot.summary?.gameMode ?: selectedMode, selectedDifficulty) },
+    )
 
     BackHandler(enabled = screen == Screen.Settings && consent.onboardingComplete) { settingsOpen = false }
 
@@ -140,6 +150,18 @@ fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel =
                     mode = it.gameMode,
                     onDone = viewModel::reset,
                     modifier = modifier,
+                    onPlayAgain = {
+                        if (consent.canStartRun) {
+                            playAgain()
+                        } else { // as on Home: the choices in Settings come first
+                            viewModel.reset()
+                            settingsOpen = true
+                        }
+                    },
+                    share = shareStatus(it, displayName, shared),
+                    // Without a display name there's nothing to share under, so Settings opens to set one.
+                    // Back from Settings the summary is still there.
+                    onShareRunData = { if (displayName.isNullOrBlank()) settingsOpen = true else scores.share(it) },
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.route.lastOrNull(),

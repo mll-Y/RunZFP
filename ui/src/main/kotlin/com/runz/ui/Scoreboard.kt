@@ -56,7 +56,7 @@ internal fun ScoreboardContent(
             TextButton(onClick = onRetry) { Text("Try again") }
         }
         is Scoreboard.Board -> if (scoreboard.entries.isEmpty()) {
-            Note("No scores yet. Set a nickname in Settings, then finish a run.", modifier)
+            Note("No scores yet. Set a nickname in Settings, then share a run from its summary.", modifier)
         } else {
             Column(
                 modifier = modifier.verticalScroll(rememberScrollState()),
