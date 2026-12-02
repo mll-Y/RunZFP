@@ -30,6 +30,8 @@ import com.runz.run.lastKnownSpot
 import com.runz.run.startSpotIfMapAllowed
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
+import com.runz.ui.Scoreboard
+import com.runz.ui.ShareStatus
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
 import com.runz.ui.gamemodeName
@@ -74,8 +76,16 @@ fun RunZApp(
     // FR-19: Start first checks for precise location, and asks for it if needed.
     var selectedMode by rememberSaveable { mutableStateOf(GameMode.Endless) }
     var selectedDifficulty by rememberSaveable { mutableStateOf(com.runz.core.Difficulty.Normal) }
-    LaunchedEffect(screen, selectedMode) {
-        if (screen == Screen.Home) board.show(selectedMode)
+    // The summary shows the board of the run's game mode, and loads it again once the run is shared, so the
+    // runner sees their score on it.
+    val summaryMode = snapshot.summary?.gameMode
+    val runIsShared = snapshot.summary?.let { shareStatus(it, displayName, shared) } == ShareStatus.Shared
+    LaunchedEffect(screen, selectedMode, summaryMode, runIsShared) {
+        when (screen) {
+            Screen.Home -> board.show(selectedMode)
+            Screen.Summary -> summaryMode?.let { board.show(it) }
+            else -> Unit
+        }
     }
     val startRun = rememberStartWithLocation(onStart = { viewModel.start(selectedMode, selectedDifficulty) })
     // The summary's "play again": the same game mode and difficulty, after the same location check as Start.
@@ -104,6 +114,7 @@ fun RunZApp(
                 } else null,
                 scoreboard = boardState.toScoreboard(displayName),
                 onRetryScoreboard = { board.show(boardState.mode) },
+                scoreboardMode = boardState.mode,
             )
             Screen.Settings -> SettingsScreen(
                 consent = consent,
@@ -176,6 +187,11 @@ fun RunZApp(
                     // Without a display name there's nothing to share under, so Settings opens to set one.
                     // Back from Settings the summary is still there.
                     onShareRunData = { if (displayName.isNullOrBlank()) settingsOpen = true else scores.share(it) },
+                    // The board of this run's game mode. Until it's the one loaded, the box says it's loading.
+                    scoreboard = if (boardState.mode == it.gameMode) {
+                        boardState.toScoreboard(displayName)
+                    } else Scoreboard.Loading,
+                    onRetryScoreboard = { board.show(it.gameMode) },
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.route.lastOrNull(),

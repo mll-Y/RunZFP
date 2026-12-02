@@ -49,6 +49,7 @@ import com.runz.core.GameMode
  * @param scoreboard the board from Divs's server for the Scoreboard box (FR-15), from the app. Without one (in the
  *  preview), the box shows its placeholder.
  * @param onRetryScoreboard loads the board again after it couldn't be loaded.
+ * @param scoreboardMode the game mode [scoreboard] is for. The box says so, and what its scores count.
  */
 @Composable
 fun HomeScreen(
@@ -59,6 +60,7 @@ fun HomeScreen(
     createMap: (@Composable (Modifier) -> Unit)? = null,
     scoreboard: Scoreboard? = null,
     onRetryScoreboard: () -> Unit = {},
+    scoreboardMode: GameMode? = null,
 ) {
     val cardDark = Color(0xFF1E2229)
     val customBackground = Color(0xFF151515)
@@ -167,7 +169,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = "Scoreboard",
+                    text = scoreboardTitle(scoreboardMode),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White
                 )
@@ -177,6 +179,8 @@ fun HomeScreen(
                     thickness = 1.dp,
                     color = Color.White
                 )
+
+                scoreboardMode?.let { ScoreMeaning(it) }
 
                 // The board from Divs's server (FR-15), or the placeholder in the preview
                 Box(
@@ -190,6 +194,7 @@ fun HomeScreen(
                             scoreboard = scoreboard,
                             onRetry = onRetryScoreboard,
                             modifier = Modifier.padding(top = 8.dp),
+                            mode = scoreboardMode,
                         )
                     } else {
                         Text(
