@@ -34,4 +34,11 @@ class SummaryNumbersTest {
         assertEquals("12:05 /km", formatPace(725))
         assertEquals("-:-- /km", formatPace(null))
     }
+
+    @Test
+    fun aRunThatHardlyMovedShowsNoPace() {
+        // About 6 minutes at a desk with 21 m of GPS drift: it used to show "285:00 /km".
+        val atADesk = RunSummary(startedAtMs = 0, durationS = 359, distanceM = 21.0, escaped = false, zombiesEscaped = 0)
+        assertEquals("-:-- /km", summaryNumbers(atADesk, GameMode.Endless).pace)
+    }
 }

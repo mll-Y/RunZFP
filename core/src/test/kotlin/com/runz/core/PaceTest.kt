@@ -27,6 +27,20 @@ class PaceTest {
     }
 
     @Test
+    fun hardlyMovingGivesNoPace() {
+        // Berk's run at his desk, 2 Dec 2026: about 6 minutes and 21 m of GPS drift showed as "285:00 /km".
+        assertNull(Pace.secondsPerKm(359, 21.0))
+        assertEquals(0.0, Pace.speedKmh(Pace.secondsPerKm(359, 21.0)), 0.0)
+    }
+
+    @Test
+    fun aSlowWalkStillHasAPace() {
+        assertEquals(1_200L, Pace.secondsPerKm(1_200, 1_000.0)) // 20:00 /km, 3 km/h
+        assertEquals(1_800L, Pace.secondsPerKm(1_800, 1_000.0)) // 30:00 /km, the slowest that counts
+        assertNull(Pace.secondsPerKm(1_801, 1_000.0))
+    }
+
+    @Test
     fun aRunSummaryHasPaceAndSpeedFromTheSameFormula() {
         val run = RunSummary(startedAtMs = 0, durationS = 1_500, distanceM = 5_000.0, escaped = true, zombiesEscaped = 3)
         assertEquals(300L, run.paceSecondsPerKm)
