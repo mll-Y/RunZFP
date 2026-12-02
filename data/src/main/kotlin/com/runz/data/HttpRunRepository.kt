@@ -29,8 +29,12 @@ import java.time.temporal.ChronoUnit
  * The pace comes from core's Pace, so the phone and the server use one formula.
  * Leaves out: caloriesKcal (requires body weight -> sensitive health data) and activeMinutes (redundant).
  * Never transmits or stores GPS coordinates or routes.
+ *
+ * Every request goes under this install's own reference (`X-User-Ref`, see [InstallRef]), so the server keeps
+ * each phone's runs apart.
  */
 class HttpRunRepository(
+    private val userRef: () -> String,
     private val localFallback: InMemoryRunRepository = InMemoryRunRepository(),
     private val baseUrl: String = ServerConfig.BASE_URL,
     private val access: ServerAccess = ServerConfig.access,
@@ -56,7 +60,7 @@ class HttpRunRepository(
                     requestMethod = "POST"
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                    setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
                     access.applyTo(this)
                     // runId is used as Idempotency-Key to eliminate duplicate database rows (AT-04)
                     setRequestProperty("Idempotency-Key", summary.runId)
@@ -106,7 +110,7 @@ class HttpRunRepository(
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
                 access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
@@ -135,7 +139,7 @@ class HttpRunRepository(
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "DELETE"
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                setRequestProperty(ServerConfig.HEADER_USER_REF, userRef())
                 access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
@@ -152,8 +156,9 @@ class HttpRunRepository(
 
     override suspend fun deleteAll() = withContext(Dispatchers.IO) {
         val ids = linkedSetOf<String>()
-        // The prototype server currently uses one shared demo device ID. Never enumerate and delete every
-        // record returned for that ID; delete only run IDs this repository instance actually submitted.
+        // Deletes only the run IDs this repository instance submitted. Until 2 Dec 2026 every phone shared one
+        // reference on the server, so listing and deleting everything under it would have hit other phones' runs.
+        // Each install has its own reference now; whether to list and delete all of it is still open (Ilias, Divs).
         mutex.withLock { ids += localRuns.map { it.runId } }
         // Delete known server records one by one; also clears the on-device in-memory history.
         ids.forEach { delete(it) }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
@@ -49,7 +50,12 @@ fun screenFor(state: RunState, settingsOpen: Boolean): Screen = when (state) {
 }
 
 @Composable
-fun RunZApp(viewModel: RunViewModel = viewModel(), board: LeaderboardViewModel = viewModel()) {
+fun RunZApp(
+    viewModel: RunViewModel = viewModel(),
+    board: LeaderboardViewModel = viewModel {
+        LeaderboardViewModel((this[APPLICATION_KEY] as RunZApplication).leaderboard)
+    },
+) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val consent by viewModel.consent.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }

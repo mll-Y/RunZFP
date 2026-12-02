@@ -15,10 +15,10 @@ object ServerConfig {
     const val BASE_URL = "https://runz-api.runz.site/api/v1"
 
     /**
-     * The header Divs's server reads on every request: a made-up ID per phone instead of an account.
+     * The header Divs's server reads to know whose score or run summary it gets: a random ID per install instead
+     * of an account ([InstallRef]). Reading a leaderboard doesn't carry it: a board is the same for everyone.
      */
     const val HEADER_USER_REF = "X-User-Ref"
-    const val DEMO_DEVICE_ID = "demo-device-001"
 
     /** The two headers Cloudflare Access wants on every request, or it blocks it before the server (Divs). */
     const val HEADER_ACCESS_ID = "CF-Access-Client-Id"

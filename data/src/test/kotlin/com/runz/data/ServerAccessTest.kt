@@ -24,7 +24,7 @@ class ServerAccessTest {
     @Test
     fun everyLeaderboardRequestCarriesTheToken() = runTest {
         FakeServer(200, """{"entries":[]}""").use { server ->
-            val board = HttpLeaderboard(baseUrl = server.baseUrl, access = token)
+            val board = HttpLeaderboard(testRef, baseUrl = server.baseUrl, access = token)
             board.top(GameMode.Endless, 5)
             board.submit("swift otter", 12, GameMode.Endless)
 
@@ -32,7 +32,6 @@ class ServerAccessTest {
             server.requests.forEach { request ->
                 assertEquals("test-client.access", request.headers["cf-access-client-id"])
                 assertEquals("test-secret", request.headers["cf-access-client-secret"])
-                assertEquals("demo-device-001", request.headers["x-user-ref"]) // still sent, as before
             }
         }
     }
@@ -40,7 +39,7 @@ class ServerAccessTest {
     @Test
     fun everyRunRequestCarriesTheToken() = runTest {
         FakeServer(200, """{"ok":true}""").use { server ->
-            val runs = HttpRunRepository(baseUrl = server.baseUrl, access = token)
+            val runs = HttpRunRepository(testRef, baseUrl = server.baseUrl, access = token)
             runs.save(RunSummary(runId = "r1", startedAtMs = 0, durationS = 60, distanceM = 200.0, escaped = false, zombiesEscaped = 0))
             runs.all()
             runs.delete("r1")
@@ -56,7 +55,7 @@ class ServerAccessTest {
     @Test
     fun aBuildWithoutATokenSendsNoAccessHeaders() = runTest {
         FakeServer(200, """{"entries":[]}""").use { server ->
-            HttpLeaderboard(baseUrl = server.baseUrl, access = ServerAccess("", "")).top(GameMode.Endless, 5)
+            HttpLeaderboard(testRef, baseUrl = server.baseUrl, access = ServerAccess("", "")).top(GameMode.Endless, 5)
             val request = server.requests.single()
             assertNull(request.headers["cf-access-client-id"])
             assertNull(request.headers["cf-access-client-secret"])

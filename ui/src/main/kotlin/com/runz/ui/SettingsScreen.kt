@@ -130,7 +130,7 @@ fun SettingsScreen(
                     checked = consent.saveRunHistory,
                     onCheckedChange = { onConsentChange(consent.copy(saveRunHistory = it)) },
                     title = "Keep my run history (optional)",
-                    detail = "RunZ keeps summaries in memory on this phone until the app closes. It sends the run ID, start time, duration, distance, pace and app version to the RunZ server; no route or GPS positions are sent. Turning this off stops future saves and deletes summaries the app can identify. The prototype server uses a shared device ID, so deletion across reinstalls is not available yet.",
+                    detail = "RunZ keeps summaries in memory on this phone until the app closes. It sends the run ID, start time, duration, distance, pace and app version to the RunZ server; no route or GPS positions are sent. Turning this off stops future saves and deletes summaries the app can identify. The server knows this installation by a random ID kept on this phone. Reinstalling makes a new ID, so deletion across reinstalls is not available yet.",
                 )
                 ConsentChoice(
                     checked = consent.useOpenFreeMap,
@@ -141,7 +141,7 @@ fun SettingsScreen(
 
                 Text("Leaderboard (optional)", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 Text(
-                    "Choose a nickname to send your scores to the leaderboard. Without a nickname, no score is sent. Use a nickname, not your real name. Scores contain no route or GPS positions.",
+                    "Choose a nickname to send your scores to the leaderboard. Without a nickname, no score is sent. Use a nickname, not your real name. Scores contain no route or GPS positions. A score is sent with a random ID for this installation, so the board can keep your scores apart from other players'.",
                     color = Color.White,
                 )
                 OutlinedTextField(
