@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Keeps the runner's display name (FR-15) on the phone, in the app's private settings file. Nothing else is kept
- * in it, and it's never backed up (see the backup rules in res/xml). ScoreSender reads it at the end of each run.
- * Removing the name takes the runner off the leaderboard: no more scores are sent.
+ * in it, and it's never backed up (see the backup rules in res/xml). ScoreSender reads it when the runner shares a
+ * run. Removing the name takes the runner off the leaderboard: no more scores are sent.
  */
 class DisplayNameStore(context: Context) {
     private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)

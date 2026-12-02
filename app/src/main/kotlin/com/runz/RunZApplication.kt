@@ -19,14 +19,15 @@ class RunZApplication : Application() {
 
     /** The runner's display name, set in the settings. ScoreSender sends a score only when there is one. */
     val displayNames: DisplayNameStore by lazy { DisplayNameStore(this) }
+
+    /** Sends a run's score to the leaderboard when the runner taps "share run data" on the summary. */
+    val scores: ScoreSender by lazy { ScoreSender(RunParts.leaderboard(), displayNames::get, appScope) }
     val consentStore by lazy { PreferencesConsentStore(this) }
     private val runRepository by lazy { RunParts.repository() }
     val session: RunSession by lazy {
-        val scores = ScoreSender(RunParts.leaderboard(), displayNames::get, appScope)
         RunSession(
             appScope,
             RunParts.historyRepository(runRepository, consentStore),
-            onFinished = scores::send,
             consentStore = consentStore,
         )
     }

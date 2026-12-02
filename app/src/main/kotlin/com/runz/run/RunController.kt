@@ -69,7 +69,7 @@ data class RunSnapshot(
  * @param scope where the run listens to the LocationSource. It may end right after the run finishes.
  * @param saveScope where the summary is saved at the end. RunSession passes one that lives as long as the app,
  *  so ending RunService right after the run finishes can't cut the save off.
- * @param onFinished gets the summary once, when the run ends. RunSession uses it to send the score to the leaderboard.
+ * @param onFinished gets the summary once, when the run ends.
  */
 class RunController(
     private val source: LocationSource,

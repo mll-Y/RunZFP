@@ -24,6 +24,15 @@ class NavigationTest {
     }
 
     @Test
+    fun settingsOpensOverHomeAndTheSummaryButNeverDuringARun() {
+        assertEquals(Screen.Settings, screenFor(RunState.Idle, settingsOpen = true))
+        // From the summary, to set a display name before sharing the run. Back shows the summary again.
+        assertEquals(Screen.Settings, screenFor(RunState.Finished, settingsOpen = true))
+        assertEquals(Screen.Run, screenFor(RunState.Running, settingsOpen = true))
+        assertEquals(Screen.Run, screenFor(RunState.Paused, settingsOpen = true))
+    }
+
+    @Test
     fun theButtonsMoveFromHomeToRunToSummaryAndBack() = runTest {
         val run = RunController(
             GpxPlaybackSource(SampleRoutes.load(), backgroundScope),
