@@ -32,6 +32,7 @@ import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
+import com.runz.ui.gamemodeName
 
 /**
  * The screens of the app. The leaderboard (FR-15) shows in Home's Scoreboard box.
@@ -138,6 +139,13 @@ fun RunZApp(
                     onResume = viewModel::resume,
                     onStop = viewModel::stop,
                     modifier = modifier,
+                    // Berk's HUD shows each game mode's own progress: supplies collected, or the distance left.
+                    gamemode = gamemodeName(selectedMode),
+                    suppliesCollected = snapshot.chase?.suppliesCollected ?: 0,
+                    suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 } ?: 5,
+                    safehouseRemainingM = snapshot.chase?.let { chase ->
+                        chase.goalM?.let { goal -> (goal - chase.distanceM).coerceAtLeast(0.0) }
+                    } ?: 0.0,
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.runner,

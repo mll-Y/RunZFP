@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,8 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.intersect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -69,9 +71,14 @@ fun RunScreen(
     onResume: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    gamemode: String = "Survival",
+    suppliesCollected: Int = 0,
+    suppliesTotal: Int = 5,
+    safehouseRemainingM: Double = 0.0,
     map: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val isPaused = state == RunState.Paused
+    val objectiveBlue = Color(0xFF1976D2)
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -80,6 +87,7 @@ fun RunScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -104,7 +112,7 @@ fun RunScreen(
             if (map != null) map(mapArea) else ChaseView(runner, chase?.zombies.orEmpty(), mapArea)
         }
 
-        // Bottom HUD matching the design
+        // Bottom Bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -153,21 +161,55 @@ fun RunScreen(
 
                     Spacer(modifier = Modifier.width(68.dp))
 
-                    // Right: Distance + Runner icon
+                    // Right: Gamemode-specific progress indicator
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = formatDistance(distanceM),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1C1C1C),
-                        )
-                        RunnerIcon(
-                            modifier = Modifier.size(24.dp),
-                            tint = Color(0xFF1C1C1C),
-                        )
+                        when (gamemode) {
+                            "Supply Run" -> {
+                                Text(
+                                    text = "$suppliesCollected/$suppliesTotal",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = objectiveBlue,
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.Inventory2,
+                                    contentDescription = "Supplies collected",
+                                    tint = objectiveBlue,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+
+                            "Safe house" -> {
+                                Text(
+                                    text = formatDistance(safehouseRemainingM),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = objectiveBlue,
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.LocationOn,
+                                    contentDescription = "Distance to safe house",
+                                    tint = objectiveBlue,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+
+                            else -> {
+                                Text(
+                                    text = formatDistance(distanceM),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF1C1C1C),
+                                )
+                                RunnerIcon(
+                                    modifier = Modifier.size(24.dp),
+                                    tint = Color(0xFF1C1C1C),
+                                )
+                            }
+                        }
                     }
                 }
 

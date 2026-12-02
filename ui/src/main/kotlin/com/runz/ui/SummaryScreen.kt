@@ -127,16 +127,16 @@ fun SummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = if (summary.escaped) "You Won" else "You Died",
+                    text = if (summary.escaped) "You Survived" else "You Died",
                     fontSize = 42.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Serif,
                     color = if (summary.escaped) winGreen else loseRed,
                     style = TextStyle(
                         shadow = Shadow(
-                            color = Color.White,
+                            color = Color.Black,
                             offset = Offset(1.5f, 1.5f),
-                            blurRadius = 1f
+                            blurRadius = 8f
                         )
                     )
                 )
