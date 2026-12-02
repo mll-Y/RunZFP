@@ -64,6 +64,9 @@ enum class ShareStatus(val label: String, val canTap: Boolean) {
  * @param onPlayAgain starts a new run in the same game mode, straight from here.
  * @param share what the "share run data" button says: not shared yet, being sent, shared, or couldn't be sent.
  * @param onShareRunData sends this run's score to the leaderboard. Only called while [share] can be tapped.
+ * @param scoreboard the board of this run's game mode from Divs's server (FR-15), the same as on Home. Without one
+ *  (in the preview), the box shows its placeholder.
+ * @param onRetryScoreboard loads the board again after it couldn't be loaded.
  */
 @Composable
 fun SummaryScreen(
@@ -75,6 +78,8 @@ fun SummaryScreen(
     map: (@Composable (Modifier) -> Unit)? = null,
     mode: GameMode = summary.gameMode,
     share: ShareStatus = ShareStatus.Ready,
+    scoreboard: Scoreboard? = null,
+    onRetryScoreboard: () -> Unit = {},
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)
@@ -199,8 +204,29 @@ fun SummaryScreen(
                 )
             }
 
-            // 5. Scoreboard Wireframe Placeholder Box with X lines
-            Box(
+            // 5. The scoreboard of this run's game mode, the same one as on Home (dark, like there)
+            if (scoreboard != null) Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .background(Color(0xFF151515))
+                    .border(1.dp, borderColor)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = scoreboardTitle(mode),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                ScoreMeaning(mode)
+                ScoreboardContent(
+                    scoreboard = scoreboard,
+                    onRetry = onRetryScoreboard,
+                    modifier = Modifier.padding(top = 4.dp),
+                    mode = mode,
+                )
+            } else Box( // Scoreboard Wireframe Placeholder Box with X lines, for the preview
                 modifier = Modifier
                     .fillMaxWidth(0.75f)
                     .height(160.dp)

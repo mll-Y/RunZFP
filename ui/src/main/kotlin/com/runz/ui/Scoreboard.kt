@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.runz.core.GameMode
 import com.runz.core.LeaderboardEntry
 import com.runz.ui.theme.RunZTheme
 
@@ -40,14 +42,43 @@ sealed interface Scoreboard {
 }
 
 /**
- * The scoreboard's content inside Home's Scoreboard box. Placeholder styling.
- * TODO(Berk): your design for the board.
+ * The heading over a board: which game mode's board it is. Each game mode has its own board, with its own kind of
+ * score, so the board says which one it shows (Rafiq, 2 Dec 2026).
+ */
+internal fun scoreboardTitle(mode: GameMode?): String =
+    if (mode == null) "Scoreboard" else "Scoreboard · ${gamemodeName(mode)}"
+
+/** What a score on [mode]'s board counts, as core's `RunSummary.score` works it out. */
+internal fun scoreMeaning(mode: GameMode): String = when (mode) {
+    GameMode.Endless -> "seconds survived"
+    GameMode.Distance, GameMode.SupplyRun -> "metres run"
+}
+
+/** A score with its unit: "358 s" on the endless board, "21 m" on the others. Without a game mode, the number. */
+internal fun scoreText(score: Long, mode: GameMode?): String = when (mode) {
+    null -> score.toString()
+    GameMode.Endless -> "$score s"
+    GameMode.Distance, GameMode.SupplyRun -> "$score m"
+}
+
+/** The line under the heading that says what this board's scores count. */
+@Composable
+internal fun ScoreMeaning(mode: GameMode, modifier: Modifier = Modifier) {
+    Text("Scores are ${scoreMeaning(mode)}", modifier, fontSize = 12.sp, color = Color.Gray)
+}
+
+/**
+ * The scoreboard's content, on a dark background: inside Home's Scoreboard box and the summary's. Placeholder
+ * styling. TODO(Berk): your design for the board.
+ *
+ * @param mode the game mode the board is for. Each score then shows with its unit.
  */
 @Composable
 internal fun ScoreboardContent(
     scoreboard: Scoreboard,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    mode: GameMode? = null,
 ) {
     when (scoreboard) {
         Scoreboard.Loading -> Note("Loading the scoreboard…", modifier)
@@ -62,14 +93,16 @@ internal fun ScoreboardContent(
                 modifier = modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                scoreboard.entries.forEach { entry -> ScoreLine(entry, isYou = entry.displayName == scoreboard.yourName) }
+                scoreboard.entries.forEach { entry ->
+                    ScoreLine(entry, isYou = entry.displayName == scoreboard.yourName, mode = mode)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ScoreLine(entry: LeaderboardEntry, isYou: Boolean) {
+private fun ScoreLine(entry: LeaderboardEntry, isYou: Boolean, mode: GameMode?) {
     val color = if (isYou) Color(0xFFE53935) else Color.White
     val weight = if (isYou) FontWeight.Bold else FontWeight.Normal
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,7 +115,7 @@ private fun ScoreLine(entry: LeaderboardEntry, isYou: Boolean) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(entry.score.toString(), color = color, fontWeight = weight)
+        Text(scoreText(entry.score, mode), color = color, fontWeight = weight)
     }
 }
 
@@ -105,6 +138,7 @@ private fun ScoreboardPreview() {
                 yourName = "swift otter",
             ),
             onRetry = {},
+            mode = GameMode.Endless,
         )
     }
 }
