@@ -20,12 +20,13 @@ import java.net.URLEncoder
  * PRIVACY SPECIFICATION (PR-06 & Ellia's Rules):
  * Transmits scores and nicknames only. Routes and precise coordinates are never included.
  *
- * Both calls throw when the server can't be reached (for example without the EduCloud VPN) or doesn't accept the
+ * Both calls throw when the server can't be reached (no network) or doesn't accept the
  * request, as the Leaderboard interface allows: ScoreSender drops a failed send, and the leaderboard screen shows
  * that the board couldn't load.
  */
 class HttpLeaderboard(
     private val baseUrl: String = ServerConfig.BASE_URL,
+    private val access: ServerAccess = ServerConfig.access,
 ) : Leaderboard {
 
     /**
@@ -53,7 +54,7 @@ class HttpLeaderboard(
         try {
             val status = conn.responseCode
             if (status != 200) {
-                throw IOException("Leaderboard unavailable (HTTP $status). Please check your EduCloud VPN.")
+                throw IOException("Leaderboard unavailable (HTTP $status)")
             }
             parseBoard(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
         } finally {
@@ -66,6 +67,7 @@ class HttpLeaderboard(
             requestMethod = method
             setRequestProperty("Accept", "application/json")
             setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+            access.applyTo(this)
             connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
             readTimeout = ServerConfig.TIMEOUT_READ_MS
         }

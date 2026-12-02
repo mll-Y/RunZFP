@@ -11,7 +11,7 @@ class HttpRunRepositoryTest {
 
     @Test
     fun failedSaveIsHarmlessWhenServerIsUnreachable() = runTest {
-        // Points to an unreachable host to simulate disconnected EduCloud VPN
+        // Points to an unreachable host to simulate no internet
         val repository = HttpRunRepository(baseUrl = "http://127.0.0.1:1")
 
         val summary = RunSummary(
@@ -22,7 +22,7 @@ class HttpRunRepositoryTest {
             zombiesEscaped = 4
         )
 
-        // Must not throw an exception when offline / without VPN
+        // Must not throw an exception when offline
         repository.save(summary)
 
         // Verify the summary was preserved in local memory

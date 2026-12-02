@@ -21,7 +21,7 @@ sealed interface LeaderboardState {
     data class Loading(override val mode: GameMode) : LeaderboardState
     data class Loaded(override val mode: GameMode, val entries: List<LeaderboardEntry>) : LeaderboardState
 
-    /** The leaderboard couldn't be loaded, for example without the VPN. The screen can offer to try again. */
+    /** The leaderboard couldn't be loaded, for example without internet. The screen can offer to try again. */
     data class Failed(override val mode: GameMode) : LeaderboardState
 }
 
