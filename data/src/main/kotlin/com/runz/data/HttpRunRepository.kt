@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit
  *
  * RESILIENCY GUARANTEE:
  * All network operations are wrapped in safe error handlers.
- * Ending a run without the EduCloud VPN will NEVER crash the app. The run summary
+ * Ending a run without a network will NEVER crash the app. The run summary
  * is preserved locally in memory so the runner's session is never lost.
  *
  * MINIMIZED TELEMETRY (Ellia's Rule & PR-01, PR-02):
@@ -33,6 +33,7 @@ import java.time.temporal.ChronoUnit
 class HttpRunRepository(
     private val localFallback: InMemoryRunRepository = InMemoryRunRepository(),
     private val baseUrl: String = ServerConfig.BASE_URL,
+    private val access: ServerAccess = ServerConfig.access,
 ) : RunRepository {
 
     private val mutex = Mutex()
@@ -56,6 +57,7 @@ class HttpRunRepository(
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                    access.applyTo(this)
                     // runId is used as Idempotency-Key to eliminate duplicate database rows (AT-04)
                     setRequestProperty("Idempotency-Key", summary.runId)
                     connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
@@ -72,8 +74,8 @@ class HttpRunRepository(
                     System.err.println("Divs server rejected run (HTTP $status): $err")
                 }
             } catch (e: Exception) {
-                // Harmless failure: No VPN or network down. Catches ConnectException/SocketTimeoutException
-                System.err.println("Offline or EduCloud VPN disconnected. Run saved locally without crash: ${e.message}")
+                // Harmless failure: network down. Catches ConnectException/SocketTimeoutException
+                System.err.println("Offline. Run saved locally without crash: ${e.message}")
             }
         }
     }
@@ -105,6 +107,7 @@ class HttpRunRepository(
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
@@ -116,7 +119,7 @@ class HttpRunRepository(
                 mutex.withLock { localRuns.toList() }
             }
         } catch (e: Exception) {
-            // VPN or network unavailable: fall back to local runs
+            // Network unavailable: fall back to local runs
             mutex.withLock { localRuns.toList() }
         }
     }
@@ -133,6 +136,7 @@ class HttpRunRepository(
                 requestMethod = "DELETE"
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty(ServerConfig.HEADER_USER_REF, ServerConfig.DEMO_DEVICE_ID)
+                access.applyTo(this)
                 connectTimeout = ServerConfig.TIMEOUT_CONNECT_MS
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
@@ -142,7 +146,7 @@ class HttpRunRepository(
                 System.err.println("Server delete returned HTTP $status for runId $runId")
             }
         } catch (e: Exception) {
-            System.err.println("Could not delete run on server (offline/VPN): ${e.message}")
+            System.err.println("Could not delete run on server (offline): ${e.message}")
         }
     }
 

@@ -35,7 +35,7 @@ sealed interface Scoreboard {
      */
     data class Board(val entries: List<LeaderboardEntry>, val yourName: String?) : Scoreboard
 
-    /** The server couldn't be reached. It's only reachable inside the Fontys VPN. */
+    /** The server couldn't be reached, for example without internet. */
     data object Unavailable : Scoreboard
 }
 
@@ -52,7 +52,7 @@ internal fun ScoreboardContent(
     when (scoreboard) {
         Scoreboard.Loading -> Note("Loading the scoreboard…", modifier)
         Scoreboard.Unavailable -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            Note("Couldn't load the scoreboard. It needs the Fontys VPN.")
+            Note("Couldn't load the scoreboard. Check your internet connection.")
             TextButton(onClick = onRetry) { Text("Try again") }
         }
         is Scoreboard.Board -> if (scoreboard.entries.isEmpty()) {

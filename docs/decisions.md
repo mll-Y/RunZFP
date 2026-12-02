@@ -90,17 +90,18 @@ The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` a
 
 ## The server
 
-Divs's server keeps the run summaries and, later, the leaderboard. Address (Divs, 17 Nov 2026): `http://10.1.51.73:8000`, with the header `X-User-Ref` on every request. It can only be reached inside the Fontys EduCloud VPN.
+Divs's server keeps the run summaries and the leaderboard. Address since 1 Dec 2026 (Divs): `https://runz-api.runz.site`, public https behind Cloudflare Access, so no VPN is needed. Every request carries the header `X-User-Ref` and the app's Cloudflare Access token in two headers. Until then it was `http://10.1.51.73:8000`, plain http, only inside the Fontys EduCloud VPN (17 Nov 2026).
 
 | What | Choice | Why |
 |---|---|---|
-| Plain `http://` | Allowed to `10.1.51.73` only, in `app/src/main/res/xml/network_security_config.xml`. Everything else stays `https://` only | Android blocks plain http by default. The server is plain http, but only reachable inside the VPN, which encrypts the traffic on the way. Checked on the emulator over the VPN (17 Nov 2026): the server answers, any other plain http address is still blocked, and without the setting the server is blocked too. **Still open:** whether plain http inside the VPN is OK, to discuss with Ellia (Ilias). Plain http is used for now (Rafiq, 17 Nov 2026) |
-| Pace | Worked out on the phone with `Pace` in `core/`, and sent as `avgPaceSecondsPerKm` | The summary screen needs it right after the run, also without the VPN. One formula, so the phone and the server can't disagree. Rounded to a whole second, like the server's demo runs |
+| Plain `http://` | Blocked everywhere (`app/src/main/res/xml/network_security_config.xml`) | The server is https since 1 Dec 2026, so the exception for `10.1.51.73` is gone, and with it the open question whether plain http inside the VPN was OK. Until then plain http was allowed to that one address (Rafiq, 17 Nov 2026) |
+| Pace | Worked out on the phone with `Pace` in `core/`, and sent as `avgPaceSecondsPerKm` | The summary screen needs it right after the run, also without a network. One formula, so the phone and the server can't disagree. Rounded to a whole second, like the server's demo runs |
 | Speed | Never stored. Worked out from pace wherever it's shown: 3600 ÷ pace | Rafiq's advice (17 Nov 2026): one number can't disagree with itself, and it fits Ellia's rule to collect only what the game needs. No distance or no time means no pace, and speed shows as 0 |
 | Who writes the sending | Ilias, in `data/` (Rafiq, 19 Nov 2026; first Divs, 17 Nov). In since #19 | Raf adds the pace function and the http setting, and plugs the code in through `RunParts` |
-| Address and header | `ServerConfig` in `data/`: `http://10.1.51.73:8000/api/v1`, and `X-User-Ref: demo-device-001` on every request | What Divs gave on 17 Nov 2026. One place to change |
+| Address and headers | `ServerConfig` in `data/`: `https://runz-api.runz.site/api/v1`, `X-User-Ref: demo-device-001`, and `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every request | What Divs gave on 17 Nov and 1 Dec 2026. One place to change |
+| The access token | A secret, so it's never in the repo. The build reads it from `local.properties`, `~/.gradle/gradle.properties` or the environment (`data/build.gradle.kts`) into `BuildConfig`. A build without it still works, but the server says no (403), which the app treats like no network | Divs: "not hardcoded in source, not committed to git". Anyone with the APK can read the token out of it, so the APK is shared only inside the group. If it leaks, Divs revokes it and the app is built again with a new one |
 | What a run sends | `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm`, `clientAppVersion` (Ilias's choice). `startedAt` in the server's own format, ISO 8601 in UTC to the second, like its demo runs | The server checks no fields, so it keeps whatever the app sends. **Still open:** whether `startedAt` is needed (Ellia's rule: only pace, speed and distance) |
-| Without the VPN | A run stays in memory on the phone and the app carries on. A score that can't be sent is dropped | The server is only reachable inside the VPN |
+| Without a network | A run stays in memory on the phone and the app carries on. A score that can't be sent is dropped | Since 1 Dec 2026 the server is reachable from anywhere with internet; before, only inside the VPN |
 | JSON | Written and read by a small `Json` in `data/` | No extra library, and the tests run on any laptop (Android's own `org.json` isn't there in unit tests) |
 
 ## The chase
@@ -155,12 +156,11 @@ Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's serv
 | The score after a run | The summary shows the score the leaderboard gets (`RunSummary.score`), and the pace per kilometre from core's `Pace` | One score and one pace everywhere: the summary, the leaderboard and the server. The summary had its own score (distance plus 150 per escaped zombie) and showed metres per second |
 | What's on it | A display name and a score only, never a route or a position | Ellia's rules |
 | The order | The server's | The app shows the board in the order the server gives it |
-| A send that fails | Dropped. It never crashes the app and doesn't change the run | Without the VPN the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
+| A send that fails | Dropped. It never crashes the app and doesn't change the run | Without internet the server can't be reached. Still open: whether a score that couldn't be sent is tried again later |
 | Talking to the server | `HttpLeaderboard` in `data/` (Ilias, #19): `POST /leaderboard` with `displayName`, `score` and `gameMode`; `GET /leaderboard?mode=…&limit=…` | `FakeLeaderboard` (`app/`) stays for tests |
-| Where the board shows | In Home's Scoreboard box: the endless board, top 10, best first, with the runner's own line marked. It loads when the app opens and each time Home comes back, so a new score shows after a run. Without the server it says "Couldn't load the scoreboard. It needs the Fontys VPN." with Try again | The board was read from the server since #20, but no screen showed it (26 Nov 2026). Home already had the Scoreboard box. ui/ gets the board from the app, so it never talks to the server |
+| Where the board shows | In Home's Scoreboard box: the endless board, top 10, best first, with the runner's own line marked. It loads when the app opens and each time Home comes back, so a new score shows after a run. Without the server it says "Couldn't load the scoreboard. Check your internet connection." with Try again | The board was read from the server since #20, but no screen showed it (26 Nov 2026). Home already had the Scoreboard box. ui/ gets the board from the app, so it never talks to the server |
 
 Still open:
 - Reading the board asks no consent: it sends nothing about the runner, only the shared demo device id, to the group's own server (Ilias to confirm). The design of the board, and whether the summary's "scoreboard" box or a screen with a tab per game mode should show it too (Berk).
-- The server is reachable only inside the Fontys VPN, so a phone needs the VPN app for the board and for sending scores (Divs).
 - The settings screen's design (Berk) and the name rules (Berk and Ellia: the 20 characters, and the "use a nickname, not your real name" line). Scores already sent stay on the board when the name is removed, until deleting scores is done.
 - Deleting scores. The server has no way to delete one yet, and Ellia's rules say deleting your data removes the nickname and scores from the server. Someone else is on it (Rafiq, 19 Nov 2026).

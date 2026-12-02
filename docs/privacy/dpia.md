@@ -23,6 +23,7 @@ From the code so far (check each one):
 - Tracking ends with the run, because `RunService` ends itself at Stop (NFR-05).
 - What's kept after a run is a `RunSummary` (`core/.../RunRepository.kt`), with no route in it. It is kept in memory on the phone and sent to Divs's server only when the runner opts in to run history (`ConsentAwareRunRepository`): `runId`, `startedAt`, `durationSeconds`, `distanceMeters`, `avgPaceSecondsPerKm` and `clientAppVersion`.
 - The display name, if the runner sets one in Settings, is kept on the phone (`DisplayNameStore` in `app/`, the app's private settings file, no backups). At the end of each run it's sent to Divs's leaderboard with the score and the game mode, and nothing else (`ScoreSender`, `HttpLeaderboard` in `data/`). Without a name, nothing is sent.
+- Since 1 Dec 2026 every request to Divs's server goes through Cloudflare Access (`https://runz-api.runz.site`). Cloudflare sees the phone's IP address and the requests (the run summary or the nickname and score), on their way to the server.
 - Map tile requests go to OpenFreeMap only when the runner opts in to map use. They show OpenFreeMap the phone's IP address and the area on screen (`docs/decisions.md`, "The map").
 
 ## 2. Is all of it needed

@@ -46,7 +46,7 @@ class HttpLeaderboardTest {
 
     @Test
     fun topThrowsWhenTheServerCantBeReached() = runTest {
-        // Nothing listens on port 1, like the server without the EduCloud VPN.
+        // Nothing listens on port 1, like the server without internet.
         assertThrows(IOException::class.java) {
             kotlinx.coroutines.runBlocking { HttpLeaderboard(baseUrl = "http://127.0.0.1:1").top(GameMode.Endless, 5) }
         }
