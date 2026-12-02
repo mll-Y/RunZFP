@@ -10,12 +10,20 @@ import kotlin.math.roundToLong
  */
 object Pace {
     /**
+     * The slowest pace that still counts as one: 30 minutes per kilometre, which is 2 km/h, slower than any walk.
+     * Slower than this the runner was standing more than moving, and the few metres are mostly the GPS drifting.
+     * A run of 6 minutes at a desk counted 21 m, and the summary showed "285:00 /km" (2 Dec 2026).
+     */
+    const val SLOWEST_S_PER_KM = 30 * 60L
+
+    /**
      * Seconds per kilometre, rounded to a whole second, like the server's `avgPaceSecondsPerKm`.
-     * Null when there's no pace: no distance or no time.
+     * Null when there's no pace: no distance, no time, or hardly any movement (slower than [SLOWEST_S_PER_KM]).
      */
     fun secondsPerKm(durationS: Long, distanceM: Double): Long? {
         if (durationS <= 0 || distanceM <= 0.0) return null
-        return (durationS * 1000.0 / distanceM).roundToLong()
+        val pace = (durationS * 1000.0 / distanceM).roundToLong()
+        return pace.takeIf { it <= SLOWEST_S_PER_KM }
     }
 
     /** Kilometres per hour from a pace: 3600 ÷ pace. 0 when there's no pace. */
@@ -23,7 +31,7 @@ object Pace {
         if (secondsPerKm == null || secondsPerKm <= 0) 0.0 else 3600.0 / secondsPerKm
 }
 
-/** This run's pace in seconds per kilometre, or null when it has no distance or no time. */
+/** This run's pace in seconds per kilometre, or null when it has none: no distance, no time, or hardly moved. */
 val RunSummary.paceSecondsPerKm: Long? get() = Pace.secondsPerKm(durationS, distanceM)
 
 /** This run's speed in km/h, worked out from its pace. 0 when it has no pace. */
