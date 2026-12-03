@@ -28,7 +28,7 @@
   <button id="end">End run</button>
   <pre id="out">Pick a mode and difficulty, then press Start.</pre>
 
-  <script src="runz-chase-engine.js"></script>
+  <script src="zombiesnew-gamemode.js"></script>
   <script>
     const saved = JSON.parse(localStorage.getItem('runz.model') || 'null');   // predictor + tactic bandit from earlier runs
     const chase = new ChaseManager({ model: saved });

@@ -1,7 +1,25 @@
 'use strict';
 // Run:  node test-modes.js
-const { ChaseManager, PathPredictor, destination, bearingDeg, distanceM, DIFFICULTY } = require('./runz-chase-engine');
+const { ChaseManager, PathPredictor, destination, bearingDeg, distanceM, DIFFICULTY } = require('./zombiesnew-gamemode');
+const assert = require('assert');
 const mb = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+for (const [level, max] of Object.entries({ EASY: 3, MEDIUM: 5, HARD: 10 })) {
+  const defaultRun = new ChaseManager();
+  defaultRun.start(level, 'SUPPLY_RUN');
+  const defaultSnap = defaultRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
+  assert.strictEqual(defaultSnap.supplies.length, max, `${level} default supply count`);
+
+  const chosenRun = new ChaseManager();
+  chosenRun.start(level, 'SUPPLY_RUN', { supplyCount: 2 });
+  const chosenSnap = chosenRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
+  assert.strictEqual(chosenSnap.supplies.length, 2, `${level} player-selected supply count`);
+}
+
+const cappedRun = new ChaseManager();
+cappedRun.start('EASY', 'SUPPLY_RUN', { supplyCount: 10 });
+assert.strictEqual(cappedRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 }).supplies.length, 3,
+  'supply count cannot exceed difficulty maximum');
 
 // Simulated runner at ~10 km/h, a fix every 2 s. In SUPPLY_RUN it walks toward snap.target; otherwise it runs loops.
 function simulate(level, mode) {

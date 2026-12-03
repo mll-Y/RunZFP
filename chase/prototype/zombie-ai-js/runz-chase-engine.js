@@ -44,20 +44,20 @@ const SAFE = {
 
 // FR-20. speed(d) = baseKmH + boostPer100m * (distance beyond catch zone)/100, capped (FR-04).
 const DIFFICULTY = {
-  EASY:   { surviveS: 600,  goalM: 1000, graceS: 30, baseKmH: 5, maxKmH: 9,  boostPer100m: 2, aggroM: 30,  loseMarginM: 30, searchS: 15, startZombies: 1, maxZombies: 3, spawnEveryS: 150, lookaheadS: 4,  minConfidence: 0.6 },
-  MEDIUM: { surviveS: 1200, goalM: 1500, graceS: 20, baseKmH: 7, maxKmH: 12, boostPer100m: 4, aggroM: 70,  loseMarginM: 20, searchS: 20, startZombies: 1, maxZombies: 5, spawnEveryS: 100, lookaheadS: 8,  minConfidence: 0.45 },
-  HARD:   { surviveS: 1800, goalM: 2000, graceS: 5, baseKmH: 9, maxKmH: 15, boostPer100m: 6, aggroM: 100, loseMarginM: 20, searchS: 30, startZombies: 2, maxZombies: 8, spawnEveryS: 60,  lookaheadS: 15, minConfidence: 0.3 },
+  EASY:   { surviveS: 600,  goalM: 1000, graceS: 30, baseKmH: 7, maxKmH: 12,  boostPer100m: 2, aggroM: 30,  loseMarginM: 30, searchS: 15, startZombies: 2, maxZombies: 10, spawnEveryS: 60, lookaheadS: 4,  minConfidence: 0.6 },
+  MEDIUM: { surviveS: 1200, goalM: 1500, graceS: 20, baseKmH: 9, maxKmH: 15, boostPer100m: 4, aggroM: 80,  loseMarginM: 20, searchS: 20, startZombies: 3, maxZombies: 20, spawnEveryS: 30, lookaheadS: 8,  minConfidence: 0.45 },
+  HARD:   { surviveS: 1800, goalM: 2000, graceS: 5, baseKmH: 11, maxKmH: 18, boostPer100m: 6, aggroM: 130, loseMarginM: 20, searchS: 30, startZombies: 4, maxZombies: 30, spawnEveryS: 15,  lookaheadS: 15, minConfidence: 0.3 },
 };
 const SUPPLY_COUNT_MAX = { EASY: 3, MEDIUM: 5, HARD: 10 };
 
 // Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
 // (more zombies every spawnEveryS up to maxZombies, and zombies gain up to +3 km/h over 30 minutes).
-const ENDLESS_CONFIG = { graceS: 20, baseKmH: 7, maxKmH: 12, boostPer100m: 4, aggroM: 70, loseMarginM: 25, searchS: 20,
-  startZombies: 1, maxZombies: 12, spawnEveryS: 90, lookaheadS: 10, minConfidence: 0.4, goalM: Infinity, surviveS: Infinity };
+const ENDLESS_CONFIG = { graceS: 60, baseKmH: 10, maxKmH: 15, boostPer100m: 4, aggroM: 30, loseMarginM: 25, searchS: 20,
+  startZombies: 2, maxZombies: Infinity, spawnEveryS: 30, lookaheadS: 15, minConfidence: 0.4, goalM: Infinity, surviveS: Infinity };
 const GAME_MODES = ['DISTANCE', 'ENDLESS', 'SUPPLY_RUN'];
-const IDLE_KMH = 2.5;        // idle zombies shamble toward the runner
-const CELL_M = 25;           // prediction grid size
-const STEP_M = 20;           // prediction step length
+const IDLE_KMH = 4.5;        // idle zombies shamble toward the runner
+const CELL_M = 35;           // prediction grid size
+const STEP_M = 40;           // prediction step length
 const RANDOM_TURN_DEG = 40;  // random-walk wobble per step when there is no history
 const MIN_SAMPLES = 2;       // fewer past passes than this in a cell -> not enough to trust
 
