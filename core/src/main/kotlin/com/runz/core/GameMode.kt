@@ -11,7 +11,7 @@ enum class GameMode(val id: String) {
     Distance("distance"),
     /** Endless survival: no timer, and only being caught too many times ends it. */
     Endless("endless"),
-    /** Collect five supply caches, then reach the warehouse. */
+    /** Collect the supply caches (3, 5 or 10, by difficulty), then reach the warehouse. */
     SupplyRun("supply_run"),
 }
 

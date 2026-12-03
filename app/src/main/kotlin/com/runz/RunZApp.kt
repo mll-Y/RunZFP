@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.runz.core.RunState
+import com.runz.chase.supplyCountFor
 import com.runz.core.GameMode
 import com.runz.leaderboard.LeaderboardState
 import com.runz.leaderboard.LeaderboardViewModel
@@ -153,7 +154,9 @@ fun RunZApp(
                     // Berk's HUD shows each game mode's own progress: supplies collected, or the distance left.
                     gamemode = gamemodeName(selectedMode),
                     suppliesCollected = snapshot.chase?.suppliesCollected ?: 0,
-                    suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 } ?: 5,
+                    // Before the first position the chase has no state yet: then the number this difficulty has.
+                    suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 }
+                        ?: supplyCountFor(selectedDifficulty),
                     safehouseRemainingM = snapshot.chase?.let { chase ->
                         chase.goalM?.let { goal -> (goal - chase.distanceM).coerceAtLeast(0.0) }
                     } ?: 0.0,

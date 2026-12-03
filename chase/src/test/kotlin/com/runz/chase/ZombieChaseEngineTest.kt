@@ -4,6 +4,7 @@ import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
+import com.runz.core.GameMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -131,6 +132,62 @@ class ZombieChaseEngineTest {
 
         // The next chase starts from it.
         assertEquals(1, ZombieChaseEngine(model = learned.single()).model().predictor.runs)
+    }
+
+    @Test
+    fun theZombiesLearnTheWayAsItsRunNotOnlyAtTheEnd() {
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        assertTrue(engine.model().predictor.cells.isEmpty()) // nothing known at the start of a first run
+
+        runner.move(engine, 90.0, 10.0, 120) // 2 minutes east, about 330 m
+        val during = engine.model().predictor
+        assertTrue(during.cells.isNotEmpty()) // the stretches so far are learned already
+        assertTrue(during.cells.values.all { it[2] == it.sum() }) // and every one of them went east
+        assertEquals(0, during.runs) // the run itself is counted when it ends
+
+        engine.end()
+        val after = engine.model().predictor
+        assertEquals(1, after.runs)
+        assertEquals(during.cells, after.cells) // the end adds no stretch a second time
+    }
+
+    @Test
+    fun aRunTooShortToLearnFromIsntCounted() {
+        val runner = Runner()
+        var saved: ChaseModel? = null
+        val engine = startedEngine(runner, onEnd = { saved = it })
+        runner.move(engine, 90.0, 10.0, 5) // about 14 m: fewer than 3 points on the track
+        engine.end()
+
+        assertEquals(0, saved!!.predictor.runs)
+    }
+
+    @Test
+    fun aSupplyRunHasThreeFiveOrTenSuppliesByDifficulty() {
+        for ((difficulty, supplies) in listOf(Difficulty.Easy to 3, Difficulty.Normal to 5, Difficulty.Hard to 10)) {
+            val runner = Runner()
+            val engine = ZombieChaseEngine(random = mulberry32(1))
+            val first = runner.fix()
+            engine.start(first, difficulty, GameMode.SupplyRun)
+            engine.onFix(first)
+            val state = runner.move(engine, 90.0, 8.0, 3).last()
+
+            assertEquals("$difficulty", supplies, state.suppliesTotal)
+            assertEquals("$difficulty", "Collect supplies: 0/$supplies", state.objective)
+        }
+    }
+
+    @Test
+    fun theOtherGameModesHaveNoSupplies() {
+        for (mode in listOf(GameMode.Endless, GameMode.Distance)) {
+            val runner = Runner()
+            val engine = ZombieChaseEngine(random = mulberry32(1))
+            val first = runner.fix()
+            engine.start(first, Difficulty.Hard, mode)
+            engine.onFix(first)
+            assertEquals("$mode", 0, runner.move(engine, 90.0, 8.0, 3).last().suppliesTotal)
+        }
     }
 
     @Test

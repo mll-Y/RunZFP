@@ -28,7 +28,8 @@ object RunParts {
 
     /**
      * A new chase for one run: Denzel's endless mode. It starts from what the zombies learned on earlier runs,
-     * and when the run ends it hands back what it learned, which is kept on the phone for the next run.
+     * learns this run's way as it's run, and when the run ends it hands back what it learned, which is kept on the
+     * phone for the next run.
      */
     fun chaseEngine(context: Context): ChaseEngine {
         val learned = ChaseModelFile(File(context.filesDir, "chase-model.txt"))

@@ -34,7 +34,6 @@ const SAFE = {
   RETREAT_DIST_M: 80,
   LIVES: 3,
   FAR_DESPAWN_M: 400,       // zombies this far behind are removed (new ones keep coming from other sides)
-  SUPPLY_COUNT: 5,          // supply run: number of supply checkpoints
   CHECKPOINT_MIN_M: 150,    // generated checkpoints: distance from the start
   CHECKPOINT_MAX_M: 400,
   WAREHOUSE_MIN_M: 300,     // warehouse is placed this far from where the last supply was taken
@@ -49,6 +48,7 @@ const DIFFICULTY = {
   MEDIUM: { surviveS: 1200, goalM: 1500, graceS: 20, baseKmH: 7, maxKmH: 12, boostPer100m: 4, aggroM: 70,  loseMarginM: 20, searchS: 20, startZombies: 1, maxZombies: 5, spawnEveryS: 100, lookaheadS: 8,  minConfidence: 0.45 },
   HARD:   { surviveS: 1800, goalM: 2000, graceS: 5, baseKmH: 9, maxKmH: 15, boostPer100m: 6, aggroM: 100, loseMarginM: 20, searchS: 30, startZombies: 2, maxZombies: 8, spawnEveryS: 60,  lookaheadS: 15, minConfidence: 0.3 },
 };
+const SUPPLY_COUNT_MAX = { EASY: 3, MEDIUM: 5, HARD: 10 };
 
 // Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
 // (more zombies every spawnEveryS up to maxZombies, and zombies gain up to +3 km/h over 30 minutes).
@@ -115,23 +115,33 @@ class PathPredictor {
     return [Math.floor(lat / dLat), Math.floor(lon / dLon)];
   }
 
+  // Learn one accepted movement immediately, without waiting for the run to end.
+  learnSegment(a, b, previous = null) {
+    if (!a || !b || distanceM(a.lat, a.lon, b.lat, b.lon) > 60) return;
+    if (this.lat0 === null) this.lat0 = a.lat;
+    const bin = Math.round(bearingDeg(a.lat, a.lon, b.lat, b.lon) / 45) % 8;
+    const [r, c] = this._key(a.lat, a.lon);
+    const k = `${r},${c}`;
+    (this.cells[k] = this.cells[k] || new Array(8).fill(0))[bin]++;
+    if (previous && distanceM(previous.lat, previous.lon, a.lat, a.lon) <= 60) {
+      const pb = Math.round(bearingDeg(previous.lat, previous.lon, a.lat, a.lon) / 45) % 8;
+      const k2 = `${k}|${pb}`;
+      (this.cells2[k2] = this.cells2[k2] || new Array(8).fill(0))[bin]++;
+    }
+  }
+
   // Learn from one finished run: for each step, "from this cell the runner went that way".
   learn(track) {
     if (track.length < 3) return;
     if (this.lat0 === null) this.lat0 = track[0].lat;
     for (let i = 0; i < track.length - 1; i++) {
       const a = track[i], b = track[i + 1];
-      if (distanceM(a.lat, a.lon, b.lat, b.lon) > 60) continue; // skip gaps/teleports
-      const bin = Math.round(bearingDeg(a.lat, a.lon, b.lat, b.lon) / 45) % 8;
-      const [r, c] = this._key(a.lat, a.lon);
-      const k = `${r},${c}`;
-      (this.cells[k] = this.cells[k] || new Array(8).fill(0))[bin]++;
-      const p = i > 0 ? track[i - 1] : null; // order 2: remember which way we arrived too
-      if (p && distanceM(p.lat, p.lon, a.lat, a.lon) <= 60) {
-        const pb = Math.round(bearingDeg(p.lat, p.lon, a.lat, a.lon) / 45) % 8, k2 = `${k}|${pb}`;
-        (this.cells2[k2] = this.cells2[k2] || new Array(8).fill(0))[bin]++;
-      }
+      this.learnSegment(a, b, i > 0 ? track[i - 1] : null);
     }
+    this.runs++;
+  }
+
+  finishRun() {
     this.runs++;
   }
 
@@ -380,7 +390,7 @@ class ChaseManager {
 
   // FR-20: the difficulty is really used now.
   // gameMode: 'DISTANCE' | 'ENDLESS' | 'SUPPLY_RUN'
-  // opts (supply run, optional): { checkpoints: [{lat, lon, name}], warehouse: {lat, lon} }
+  // opts (supply run, optional): { supplyCount, checkpoints, warehouse }
   start(difficulty = 'MEDIUM', gameMode = 'DISTANCE', opts = {}) {
     if (!GAME_MODES.includes(gameMode)) throw new Error(`Unknown game mode: ${gameMode}`);
     const cfg = gameMode === 'ENDLESS' ? ENDLESS_CONFIG : DIFFICULTY[difficulty];   // endless: no difficulty
@@ -392,11 +402,18 @@ class ChaseManager {
     this.vehiclePaused = false; this.gpsWeak = false;
     this.overS = 0; this.underS = 0; this.stillS = 0;
     this.player = null; this.lastFix = null; this.track = [];
+    this.runRecorded = false;
     this.sectorBag = []; this.lastSector = -1;
     this.path = null; this.jump = null;
     this.gameMode = gameMode;
+    const maxSupplies = SUPPLY_COUNT_MAX[difficulty];
+    const requestedSupplies = opts.supplyCount == null ? maxSupplies : Number(opts.supplyCount);
+    if (gameMode === 'SUPPLY_RUN' && (!Number.isInteger(requestedSupplies) || requestedSupplies < 1)) {
+      throw new Error('Supply count must be a positive whole number');
+    }
+    this.supplyCount = gameMode === 'SUPPLY_RUN' ? Math.min(requestedSupplies, maxSupplies) : 0;
     this.checkpoints = opts.checkpoints
-      ? opts.checkpoints.map((c, i) => ({ lat: c.lat, lon: c.lon, name: c.name || `Supply ${i + 1}`, collected: false }))
+      ? opts.checkpoints.slice(0, this.supplyCount).map((c, i) => ({ lat: c.lat, lon: c.lon, name: c.name || `Supply ${i + 1}`, collected: false }))
       : null; // null = generated around the runner at the first fix
     this.warehouse = opts.warehouse || null;
     this.warehouseRevealed = false;
@@ -462,7 +479,10 @@ class ChaseManager {
     this.player = { lat: fix.lat, lon: fix.lon, speedKmH, heading, accuracyM: fix.accuracyM ?? 10 };
     const last = this.track[this.track.length - 1];
     if (!last || distanceM(last.lat, last.lon, fix.lat, fix.lon) >= 10) {
-      this.track.push({ lat: fix.lat, lon: fix.lon });
+      const point = { lat: fix.lat, lon: fix.lon };
+      const previous = this.track.length >= 2 ? this.track[this.track.length - 2] : null;
+      this.track.push(point);
+      if (last) this.predictor.learnSegment(last, point, previous);
     }
   }
 
@@ -560,11 +580,11 @@ class ChaseManager {
   // Supply run: take all supplies (any order) -> warehouse is revealed -> reach it to win.
   _supplyProgress(emit) {
     const pl = this.player;
-    if (!this.checkpoints) { // generate 5 checkpoints spread in different directions around the start
+    if (!this.checkpoints) { // spread checkpoints in different directions around the start
       const offset = this.rng() * 360;
       this.checkpoints = [];
-      for (let i = 0; i < SAFE.SUPPLY_COUNT; i++) {
-        const bearing = norm360(offset + i * (360 / SAFE.SUPPLY_COUNT) + (this.rng() - 0.5) * 40);
+      for (let i = 0; i < this.supplyCount; i++) {
+        const bearing = norm360(offset + i * (360 / this.supplyCount) + (this.rng() - 0.5) * 40);
         const dist = SAFE.CHECKPOINT_MIN_M + this.rng() * (SAFE.CHECKPOINT_MAX_M - SAFE.CHECKPOINT_MIN_M);
         const p = destination(pl.lat, pl.lon, bearing, dist);
         this.checkpoints.push({ lat: p.lat, lon: p.lon, name: `Supply ${i + 1}`, collected: false });
@@ -609,7 +629,7 @@ class ChaseManager {
     const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     if (this.gameMode === 'ENDLESS') return `Endless - survived ${mmss(this.activeS)} | ${Math.round(this.distanceM)} m`;
     if (this.gameMode === 'SUPPLY_RUN') {
-      const total = this.checkpoints ? this.checkpoints.length : SAFE.SUPPLY_COUNT;
+      const total = this.checkpoints ? this.checkpoints.length : this.supplyCount;
       return this.warehouseRevealed ? 'All supplies taken: reach the warehouse!' : `Collect supplies: ${this.suppliesCollected}/${total}`;
     }
     return `Run ${Math.round(this.distanceM)} / ${this.cfg.goalM} m`;
@@ -692,7 +712,10 @@ class ChaseManager {
 
   // Call when the run ends: learns from the track, returns data to save on the phone.
   end() {
-    this.predictor.learn(this.track);
+    if (!this.runRecorded && this.track.length >= 3) {
+      this.predictor.finishRun();
+      this.runRecorded = true;
+    }
     this.cfg = null;
     return { predictor: this.predictor.toJSON(), bandit: this.bandit.toJSON() };
   }
