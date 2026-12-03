@@ -24,8 +24,10 @@ import kotlin.random.Random
  * - Safe limits: faster than 22 km/h for 5 s (a bike or a car) freezes the chase until below 18 km/h for 5 s (FR-21);
  *   when the runner stands still, zombies stop 35 m away; a GPS jump is ignored until 3 fixes agree.
  * - The AI: a route predictor, a tactic picker (direct, intercept, ambush) and the trained Q-table ("learned").
+ *   The route predictor learns each stretch as it's run, so later in the same run it already knows the way taken.
  *
  * Distance and Supply Run use the prototype's difficulty profiles and objectives. Endless has no difficulty or timer.
+ * A Supply Run has 3 supplies on easy, 5 on normal and 10 on hard.
  *
  * @param model what the zombies learned on earlier runs ([end] hands it back), or null for a first run.
  * @param qTable the trained table for the "learned" tactic, or null to leave that tactic out.
@@ -49,6 +51,12 @@ class ZombieChaseEngine(
     private var checkpoints = mutableListOf<Checkpoint>()
     private var warehouse: LatLon? = null
     private var suppliesCollected = 0
+
+    /** How many supplies this Supply Run has. 0 in the other game modes. */
+    private var supplyCount = 0
+
+    /** True once this run is counted in the route predictor, so [end] counts it only once. */
+    private var runRecorded = false
 
     private data class Checkpoint(val name: String, val point: LatLon, var collected: Boolean = false)
 
@@ -91,6 +99,8 @@ class ZombieChaseEngine(
         checkpoints = mutableListOf()
         warehouse = null
         suppliesCollected = 0
+        supplyCount = if (gameMode == GameMode.SupplyRun) supplyCountFor(difficulty) else 0
+        runRecorded = false
         graceLeftS = 0.0
         vehiclePaused = false
         gpsWeak = false
@@ -202,11 +212,17 @@ class ZombieChaseEngine(
     /** What the zombies learned on this run, as [end] hands it to [onEnd]. */
     fun model(): ChaseModel = ChaseModel(predictor.toModel(), bandit.toModel())
 
-    /** The run is over: the route predictor learns from this run's track, and [onEnd] gets the result. */
+    /**
+     * The run is over: the route predictor counts this run (it learned the track stretch by stretch already), and
+     * [onEnd] gets the result.
+     */
     override fun end() {
         if (!started) return
         started = false
-        predictor.learn(track)
+        if (!runRecorded && track.size >= 3) {
+            predictor.finishRun()
+            runRecorded = true
+        }
         onEnd(model())
     }
 
@@ -243,8 +259,8 @@ class ZombieChaseEngine(
 
     private fun createCheckpoints(pl: Runner) {
         val offset = random() * 360.0
-        checkpoints = MutableList(SUPPLY_COUNT) { index ->
-            val bearing = ChaseGeo.norm360(offset + index * (360.0 / SUPPLY_COUNT) + (random() - 0.5) * 40.0)
+        checkpoints = MutableList(supplyCount) { index ->
+            val bearing = ChaseGeo.norm360(offset + index * (360.0 / supplyCount) + (random() - 0.5) * 40.0)
             val distance = CHECKPOINT_MIN_M + random() * (CHECKPOINT_MAX_M - CHECKPOINT_MIN_M)
             Checkpoint("Supply ${index + 1}", ChaseGeo.destination(pl.lat, pl.lon, bearing, distance))
         }
@@ -315,7 +331,11 @@ class ZombieChaseEngine(
         runner = Runner(fix.lat, fix.lon, speedKmH, heading, fix.accuracyM.toDouble())
         val lastPoint = track.lastOrNull()
         if (lastPoint == null || ChaseGeo.distanceM(lastPoint.lat, lastPoint.lon, fix.lat, fix.lon) >= 10) {
-            track += LatLon(fix.lat, fix.lon)
+            val point = LatLon(fix.lat, fix.lon)
+            val previous = if (track.size >= 2) track[track.size - 2] else null
+            track += point
+            // Learn this stretch straight away, so the prediction can use it later in the same run.
+            if (lastPoint != null) predictor.learnSegment(lastPoint, point, previous)
         }
     }
 
@@ -381,10 +401,12 @@ class ZombieChaseEngine(
                 .minByOrNull { ChaseGeo.distanceM(pl.lat, pl.lon, it.point.lat, it.point.lon) }
                 ?.let { ChaseTarget(it.name, it.point.lat, it.point.lon) }
         }
+        // As the prototype counts it: the supplies laid out, or before that the number this run will have.
+        val suppliesTotal = if (checkpoints.isNotEmpty()) checkpoints.size else supplyCount
         val objective = when (gameMode) {
             GameMode.Endless -> "Endless · ${activeS.toLong() / 60}:${(activeS.toLong() % 60).toString().padStart(2, '0')} · ${distanceM.toInt()} m"
             GameMode.Distance -> "Run ${distanceM.toInt()} / ${cfg.goalM?.toInt() ?: 0} m"
-            GameMode.SupplyRun -> if (warehouse != null) "All supplies collected: reach the warehouse" else "Collect supplies: $suppliesCollected/$SUPPLY_COUNT"
+            GameMode.SupplyRun -> if (warehouse != null) "All supplies collected: reach the warehouse" else "Collect supplies: $suppliesCollected/$suppliesTotal"
         }
         return ChaseState(
             zombies = zombies.map { Zombie(it.id, it.lat, it.lon) },
@@ -398,7 +420,7 @@ class ZombieChaseEngine(
             objective = objective,
             target = target,
             suppliesCollected = suppliesCollected,
-            suppliesTotal = if (gameMode == GameMode.SupplyRun) SUPPLY_COUNT else 0,
+            suppliesTotal = suppliesTotal,
         )
     }
 

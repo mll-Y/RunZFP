@@ -60,7 +60,16 @@ internal val ENDLESS = ChaseConfig(
     startZombies = 1, maxZombies = 12, spawnEveryS = 90.0, lookaheadS = 10.0, minConfidence = 0.4,
 )
 
-internal const val SUPPLY_COUNT = 5
+/**
+ * How many supplies a Supply Run has, by difficulty (Denzel's `SUPPLY_COUNT_MAX`, 3 Dec 2026). Until then always 5.
+ * The app also shows it in the run's HUD before the chase has its first position.
+ */
+fun supplyCountFor(difficulty: com.runz.core.Difficulty): Int = when (difficulty) {
+    com.runz.core.Difficulty.Easy -> 3
+    com.runz.core.Difficulty.Normal -> 5
+    com.runz.core.Difficulty.Hard -> 10
+}
+
 internal const val CHECKPOINT_MIN_M = 150.0
 internal const val CHECKPOINT_MAX_M = 400.0
 internal const val WAREHOUSE_MIN_M = 300.0

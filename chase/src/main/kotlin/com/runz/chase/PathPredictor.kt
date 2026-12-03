@@ -10,8 +10,9 @@ internal data class PathPoint(val lat: Double, val lon: Double, val alongM: Doub
 internal data class PredictedPath(val points: List<PathPoint>, val fromHistory: Boolean)
 
 /**
- * Guesses where the runner goes next (Denzel's PathPredictor, "order 2"). It learns from finished runs which way
- * the runner went from each 25 m square. With no history (a first run) it guesses: straight on, with a random wobble.
+ * Guesses where the runner goes next (Denzel's PathPredictor, "order 2"). It learns which way the runner went from
+ * each 25 m square: from earlier runs, and since 3 Dec 2026 from this run too, stretch by stretch as it's run.
+ * With no history (the start of a first run) it guesses: straight on, with a random wobble.
  */
 internal class PathPredictor(private val rng: () -> Double, saved: PredictorModel? = null, private val order: Int = 2) {
     private val cells: MutableMap<String, IntArray> = saved?.cells.toCounts()
@@ -36,23 +37,35 @@ internal class PathPredictor(private val rng: () -> Double, saved: PredictorMode
     private fun bin(lat1: Double, lon1: Double, lat2: Double, lon2: Double) =
         ChaseGeo.jsRound(ChaseGeo.bearingDeg(lat1, lon1, lat2, lon2) / 45).toInt() % 8
 
-    /** Learns from one finished run: for each step, "from this square the runner went that way". */
+    /**
+     * Learns one stretch straight away, without waiting for the run to end (Denzel, 3 Dec 2026): "from the square
+     * of [a] the runner went toward [b]". [previous] is the point before [a], for which way the runner arrived.
+     */
+    fun learnSegment(a: LatLon, b: LatLon, previous: LatLon? = null) {
+        if (ChaseGeo.distanceM(a.lat, a.lon, b.lat, b.lon) > 60) return // skip gaps and teleports
+        val origin = lat0 ?: a.lat.also { lat0 = it }
+        val bin = bin(a.lat, a.lon, b.lat, b.lon)
+        val (r, c) = key(a.lat, a.lon, origin)
+        val k = "$r,$c"
+        cells.getOrPut(k) { IntArray(8) }[bin]++
+        // order 2: remember which way the runner arrived too
+        if (previous != null && ChaseGeo.distanceM(previous.lat, previous.lon, a.lat, a.lon) <= 60) {
+            cells2.getOrPut("$k|${bin(previous.lat, previous.lon, a.lat, a.lon)}") { IntArray(8) }[bin]++
+        }
+    }
+
+    /** Learns from one whole run at once: every stretch of [track], and one more run counted. */
     fun learn(track: List<LatLon>) {
         if (track.size < 3) return
-        val origin = lat0 ?: track[0].lat.also { lat0 = it }
+        if (lat0 == null) lat0 = track[0].lat
         for (i in 0 until track.size - 1) {
-            val a = track[i]
-            val b = track[i + 1]
-            if (ChaseGeo.distanceM(a.lat, a.lon, b.lat, b.lon) > 60) continue // skip gaps and teleports
-            val bin = bin(a.lat, a.lon, b.lat, b.lon)
-            val (r, c) = key(a.lat, a.lon, origin)
-            val k = "$r,$c"
-            cells.getOrPut(k) { IntArray(8) }[bin]++
-            val p = if (i > 0) track[i - 1] else null // order 2: remember which way the runner arrived too
-            if (p != null && ChaseGeo.distanceM(p.lat, p.lon, a.lat, a.lon) <= 60) {
-                cells2.getOrPut("$k|${bin(p.lat, p.lon, a.lat, a.lon)}") { IntArray(8) }[bin]++
-            }
+            learnSegment(track[i], track[i + 1], if (i > 0) track[i - 1] else null)
         }
+        runs++
+    }
+
+    /** One more run counted, when its stretches were already learned as they were run ([learnSegment]). */
+    fun finishRun() {
         runs++
     }
 
