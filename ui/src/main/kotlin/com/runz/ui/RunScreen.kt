@@ -61,7 +61,8 @@ import androidx.compose.ui.graphics.StrokeJoin
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
  *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
  *
- * TODO(Berk): readable markers, sound and vibration cues (NFR-03, FR-18). Keep the map slot.
+ * TODO(Berk): readable markers (NFR-03). Keep the map slot. The sound and vibration cues (FR-18) play from RunService,
+ * not from this screen, so they also play with the screen off.
  */
 @Composable
 fun RunScreen(
