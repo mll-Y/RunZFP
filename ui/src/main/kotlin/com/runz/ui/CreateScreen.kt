@@ -49,7 +49,6 @@ private val GamemodeOptions = listOf(
     "Endless Survival",
     "Supply Run",
     "Safe house",
-    "Horde escape",
 )
 
 private val DifficultyOptions = listOf(

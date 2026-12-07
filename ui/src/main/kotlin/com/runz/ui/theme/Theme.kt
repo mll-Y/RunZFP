@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /** Zombie dots are red (FR-01). */
-val ZombieRed = Color(0xFFE53935)
+val ZombieRed = Color(0xFFFF2D2D)
 
 /**
  * Placeholder theme: Material 3 defaults.

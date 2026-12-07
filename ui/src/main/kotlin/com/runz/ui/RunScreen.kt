@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,13 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.intersect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runz.core.ChaseState
@@ -49,6 +51,8 @@ import com.runz.ui.theme.RunZTheme
 import com.runz.ui.theme.ZombieRed
 import kotlin.math.hypot
 import kotlin.math.min
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.StrokeJoin
 
 /**
  * Run screen: the zombies as red dots on a map around the runner (FR-01, FR-05), the lives left as hearts (FR-07),
@@ -87,7 +91,6 @@ fun RunScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -109,7 +112,21 @@ fun RunScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             val mapArea = Modifier.fillMaxWidth().weight(1f)
-            if (map != null) map(mapArea) else ChaseView(runner, chase?.zombies.orEmpty(), mapArea)
+            if (map != null) {
+                map(mapArea)
+            } else {
+                Box(modifier = mapArea) {
+                    ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxSize())
+                    Icon(
+                        imageVector = Icons.Filled.Inventory2,
+                        contentDescription = "Supply",
+                        tint = objectiveBlue,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .offset { IntOffset(220, 120) },
+                    )
+                }
+            }
         }
 
         // Bottom Bar
@@ -353,6 +370,51 @@ private fun RunnerIcon(
     }
 }
 
+@Composable
+fun SupplyArrow(
+    modifier: Modifier = Modifier,
+    angleDeg: Float = 0f,
+    tint: Color = Color(0xFF1976D2),
+) {
+    Canvas(
+        modifier = modifier
+            .size(32.dp)
+            .rotate(angleDeg),
+    ) {
+        val w = size.width
+        val h = size.height
+
+        // Soft circular backdrop so the arrow stays readable over map/radar lines
+        drawCircle(
+            color = tint.copy(alpha = 0.16f),
+            radius = min(w, h) * 0.48f,
+            center = Offset(w / 2f, h / 2f),
+        )
+
+        // Crisp pointed arrow pointing upward (0 deg)
+        val arrowPath = Path().apply {
+            moveTo(w * 0.50f, h * 0.14f) // Tip
+            lineTo(w * 0.80f, h * 0.62f) // Right wing
+            lineTo(w * 0.60f, h * 0.62f) // Right shaft notch
+            lineTo(w * 0.60f, h * 0.86f) // Bottom right
+            lineTo(w * 0.40f, h * 0.86f) // Bottom left
+            lineTo(w * 0.40f, h * 0.62f) // Left shaft notch
+            lineTo(w * 0.20f, h * 0.62f) // Left wing
+            close()
+        }
+
+        drawPath(
+            path = arrowPath,
+            color = tint,
+        )
+        drawPath(
+            path = arrowPath,
+            color = Color(0xFF1C1C1C),
+            style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round),
+        )
+    }
+}
+
 /**
  * Draws the runner in the middle and each zombie at its real offset in metres.
  * Zombies further away than [viewRadiusM] are drawn on the edge of the circle.
@@ -376,10 +438,34 @@ private fun ChaseView(runner: Fix?, zombies: List<Zombie>, modifier: Modifier, v
             }
             // Screen y grows downwards, so north is minus.
             val position = Offset(centre.x + (east * pxPerM).toFloat(), centre.y - (north * pxPerM).toFloat())
+            val glowRadius = 43f
 
-            drawCircle(ZombieRed, radius = 18f, center = position)
+            // zombies
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ZombieRed.copy(alpha = 0.55f),
+                        ZombieRed.copy(alpha = 0.25f),
+                        Color.Transparent,
+                    ),
+                    center = position,
+                    radius = glowRadius,
+                ),
+                radius = glowRadius,
+                center = position,
+            )
+            drawCircle(
+                color = ZombieRed,
+                radius = 18f,
+                center = position,
+            )
         }
-        drawCircle(runnerColor, radius = 22f, center = centre)
+        // runner
+        drawCircle(
+            color = Color.Blue,
+            radius = 22f,
+            center = centre,
+        )
     }
 }
 
