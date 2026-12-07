@@ -188,6 +188,7 @@ fun RunZApp(
                 SummaryScreen(
                     summary = it,
                     mode = it.gameMode,
+                    stopped = snapshot.stoppedByRunner,
                     onDone = viewModel::reset,
                     modifier = modifier,
                     onPlayAgain = {

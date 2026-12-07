@@ -89,6 +89,8 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
 
+A run the runner stops says "Run Stopped" on the summary, not "You Survived" or "You Died" (Rafiq, 7 Dec 2026). Until then a stopped run said "You Died" if a zombie had ever caught the runner, even with lives left. "You Survived" is for reaching the safehouse or the warehouse, and "You Died" for losing the last life.
+
 ## Sound and vibration cues
 
 Decided on 7 Dec 2026 by Rafiq (FR-18: short sound cues tell the runner how close the zombies are, so they rarely have to look at the screen; FR-07: the runner hears when they're caught; NFR-07: no long looks at the screen in traffic).

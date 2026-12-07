@@ -67,6 +67,8 @@ enum class ShareStatus(val label: String, val canTap: Boolean) {
  * @param scoreboard the board of this run's game mode from Divs's server (FR-15), the same as on Home. Without one
  *  (in the preview), the box shows its placeholder.
  * @param onRetryScoreboard loads the board again after it couldn't be loaded.
+ * @param stopped the runner tapped Stop, so the chase didn't end: the heading says "Run Stopped" instead of
+ *  "You Survived" or "You Died" (Rafiq, 7 Dec 2026).
  */
 @Composable
 fun SummaryScreen(
@@ -80,11 +82,18 @@ fun SummaryScreen(
     share: ShareStatus = ShareStatus.Ready,
     scoreboard: Scoreboard? = null,
     onRetryScoreboard: () -> Unit = {},
+    stopped: Boolean = false,
 ) {
     val screenBackground = Color(0xFFC4C4C4)
     val cardBackground = Color(0xFFD9D9D9)
     val winGreen = Color(0xFF689F38)
     val loseRed = Color(0xFFD32F2F)
+    val stoppedGrey = Color(0xFF424242)
+    val (heading, headingColor) = when {
+        stopped -> "Run Stopped" to stoppedGrey
+        summary.escaped -> "You Survived" to winGreen
+        else -> "You Died" to loseRed
+    }
     val menuButtonRed = Color(0xFF961E14)
     val borderColor = Color.Black
 
@@ -126,17 +135,17 @@ fun SummaryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // 2. Outcome Header ("You Won" / "You Died") & Score
+            // 2. Outcome Header ("You Survived" / "You Died" / "Run Stopped") & Score
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = if (summary.escaped) "You Survived" else "You Died",
+                    text = heading,
                     fontSize = 42.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Serif,
-                    color = if (summary.escaped) winGreen else loseRed,
+                    color = headingColor,
                     style = TextStyle(
                         shadow = Shadow(
                             color = Color.Black,
