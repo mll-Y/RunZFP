@@ -16,9 +16,9 @@ import kotlin.math.abs
  * random numbers and must do exactly the same: the same lives, freezes and catches on every fix, and every zombie in
  * the same place (checked every 5th fix).
  *
- * distance-trace.txt and supply-trace.txt (made by chase/prototype/parity/make-goal-traces.js) are a Distance run and
- * a Supply Run, each heading for the prototype's target until the goal is reached. They check the safehouse, the
- * supplies and the warehouse are in the same place too, and the goal is reached on the same fix.
+ * distance-trace.txt and supply-trace.txt (made by chase/prototype/parity/make-goal-traces.js) are a Distance run to
+ * the safehouse and a Supply Run that loses its last life after 3 supplies, each heading for the prototype's target.
+ * They check the safehouse and the supplies are in the same place too, and the run ends on the same fix.
  */
 class PrototypeParityTest {
     @Test
@@ -62,20 +62,26 @@ class PrototypeParityTest {
 
     @Test
     fun aDistanceRunEndsAtTheSafehouseAsInDenzelsPrototype() {
-        val (fixes, catches) = playGoalTrace("distance-trace.txt", Difficulty.Normal, GameMode.Distance, seed = 1)
-        assertEquals(276, fixes)
-        assertEquals(2, catches)
+        val end = playGoalTrace("distance-trace.txt", Difficulty.Normal, GameMode.Distance, seed = 26)
+        assertEquals(ChaseOutcome.Escaped, end.outcome)
+        assertEquals(189, end.fixes)
+        assertEquals(2, end.catches)
     }
 
     @Test
-    fun aSupplyRunEndsAtTheWarehouseAsInDenzelsPrototype() {
-        val (fixes, catches) = playGoalTrace("supply-trace.txt", Difficulty.Easy, GameMode.SupplyRun, seed = 2)
-        assertEquals(1506, fixes)
-        assertEquals(2, catches)
+    fun aSupplyRunPlaysAsInDenzelsPrototype() {
+        val end = playGoalTrace("supply-trace.txt", Difficulty.Easy, GameMode.SupplyRun, seed = 63)
+        assertEquals(ChaseOutcome.OutOfLives, end.outcome)
+        assertEquals(889, end.fixes)
+        assertEquals(3, end.catches)
+        assertEquals(3, end.supplies)
     }
 
-    /** Plays a trace from make-goal-traces.js and checks every line. Gives the fixes played and the catches. */
-    private fun playGoalTrace(name: String, difficulty: Difficulty, mode: GameMode, seed: Int): Pair<Int, Int> {
+    /** How a goal trace ended. */
+    private data class TraceEnd(val fixes: Int, val catches: Int, val outcome: ChaseOutcome?, val supplies: Int)
+
+    /** Plays a trace from make-goal-traces.js and checks every line. */
+    private fun playGoalTrace(name: String, difficulty: Difficulty, mode: GameMode, seed: Int): TraceEnd {
         val trace = checkNotNull(javaClass.getResource(name)).readText()
             .lines().filter { it.isNotBlank() && !it.startsWith("#") }
         val engine = ZombieChaseEngine(qTable = QTable.bundled(), random = mulberry32(seed))
@@ -121,8 +127,8 @@ class PrototypeParityTest {
                 "Z" -> checkZombies(p, checkNotNull(state), fixes)
             }
         }
-        assertEquals("the goal is reached at the end", ChaseOutcome.Escaped, state?.outcome)
-        return fixes to catches
+        val last = checkNotNull(state)
+        return TraceEnd(fixes, catches, last.outcome, last.suppliesCollected)
     }
 
     /** A Z line: every zombie's id, and its place within 1e-9 degrees (about 0.1 mm). */

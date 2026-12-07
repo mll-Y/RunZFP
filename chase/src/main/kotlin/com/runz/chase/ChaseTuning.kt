@@ -27,7 +27,7 @@ internal object Safe {
     const val RETREAT_DIST_M = 80.0
     const val LIVES = 3 // FR-07: 3 catches end the run
     const val FAR_DESPAWN_M = 400.0 // zombies this far away are removed (new ones keep coming from other sides)
-    const val IDLE_KMH = 2.5 // idle zombies shamble toward the runner
+    const val IDLE_KMH = 4.5 // idle zombies shamble toward the runner
 }
 
 /**
@@ -55,25 +55,21 @@ internal data class ChaseConfig(
     val openingBonus: Int = 0,
 )
 
-/**
- * Distance and Supply Run, by difficulty. The safehouse, the supplies' distance and the opening wave are Denzel's
- * 7 Dec 2026 rules. The speeds and zombie counts are still the app's 18 Nov ones: his script has faster zombies, his
- * call (docs/decisions.md, "The chase").
- */
+/** Distance and Supply Run, by difficulty: Denzel's `DIFFICULTY` levels as his script has them on 7 Dec 2026. */
 internal fun configFor(difficulty: com.runz.core.Difficulty): ChaseConfig = when (difficulty) {
     com.runz.core.Difficulty.Easy -> ChaseConfig(
-        graceS = 30.0, baseKmH = 5.0, maxKmH = 9.0, boostPer100m = 2.0, aggroM = 30.0, loseMarginM = 30.0, searchS = 15.0,
-        startZombies = 1, maxZombies = 3, spawnEveryS = 150.0, lookaheadS = 4.0, minConfidence = 0.6,
+        graceS = 30.0, baseKmH = 8.0, maxKmH = 14.0, boostPer100m = 2.0, aggroM = 30.0, loseMarginM = 30.0, searchS = 15.0,
+        startZombies = 2, maxZombies = 10, spawnEveryS = 60.0, lookaheadS = 4.0, minConfidence = 0.6,
         goalM = SAFEHOUSE_M, supplyDistanceM = 1_000.0, openingBonus = 1,
     )
     com.runz.core.Difficulty.Normal -> ChaseConfig(
-        graceS = 20.0, baseKmH = 7.0, maxKmH = 12.0, boostPer100m = 4.0, aggroM = 70.0, loseMarginM = 20.0, searchS = 20.0,
-        startZombies = 1, maxZombies = 5, spawnEveryS = 100.0, lookaheadS = 8.0, minConfidence = 0.45,
+        graceS = 20.0, baseKmH = 10.0, maxKmH = 16.0, boostPer100m = 4.0, aggroM = 80.0, loseMarginM = 20.0, searchS = 20.0,
+        startZombies = 3, maxZombies = 20, spawnEveryS = 30.0, lookaheadS = 8.0, minConfidence = 0.45,
         goalM = SAFEHOUSE_M, supplyDistanceM = 2_000.0, openingBonus = 1,
     )
     com.runz.core.Difficulty.Hard -> ChaseConfig(
-        graceS = 5.0, baseKmH = 9.0, maxKmH = 15.0, boostPer100m = 6.0, aggroM = 100.0, loseMarginM = 20.0, searchS = 30.0,
-        startZombies = 2, maxZombies = 8, spawnEveryS = 60.0, lookaheadS = 15.0, minConfidence = 0.3,
+        graceS = 5.0, baseKmH = 12.0, maxKmH = 20.0, boostPer100m = 6.0, aggroM = 130.0, loseMarginM = 20.0, searchS = 30.0,
+        startZombies = 4, maxZombies = 30, spawnEveryS = 15.0, lookaheadS = 15.0, minConfidence = 0.3,
         goalM = SAFEHOUSE_M, supplyDistanceM = 5_000.0, openingBonus = 1,
     )
 }
@@ -89,12 +85,13 @@ fun safehouseDistanceFor(difficulty: com.runz.core.Difficulty): Double = checkNo
 
 /**
  * Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
- * (an opening wave of two, then from 3 minutes one more zombie every 90 s up to 12, and zombies gain up to +3 km/h
- * over 30 minutes).
+ * (an opening wave of three, then from 1 minute one more zombie every 30 s with no limit, and zombies gain up to
+ * +3 km/h over 30 minutes). Denzel's `ENDLESS_CONFIG`, 7 Dec 2026.
  */
 internal val ENDLESS = ChaseConfig(
-    graceS = 20.0, baseKmH = 7.0, maxKmH = 12.0, boostPer100m = 4.0, aggroM = 70.0, loseMarginM = 25.0, searchS = 20.0,
-    startZombies = 1, maxZombies = 12, spawnEveryS = 90.0, lookaheadS = 10.0, minConfidence = 0.4, openingBonus = 1,
+    graceS = 60.0, baseKmH = 10.0, maxKmH = 18.0, boostPer100m = 4.0, aggroM = 30.0, loseMarginM = 25.0, searchS = 20.0,
+    startZombies = 2, maxZombies = Int.MAX_VALUE, spawnEveryS = 30.0, lookaheadS = 15.0, minConfidence = 0.4,
+    openingBonus = 1,
 )
 
 /**

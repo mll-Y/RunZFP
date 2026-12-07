@@ -1,9 +1,11 @@
 'use strict';
 /*
  * Plays a Distance run and a Supply Run through Denzel's prototype and writes what happened, fix by fix, to
- * distance-trace.txt and supply-trace.txt in chase/src/test/resources/com/runz/chase/. The runner heads for the
- * prototype's own target (the safehouse, the nearest supply, then the warehouse), so each trace ends with the goal
- * reached. PrototypeParityTest plays the same fixes through the Kotlin port with the same random numbers.
+ * distance-trace.txt and supply-trace.txt in chase/src/test/resources/com/runz/chase/. The runner heads straight for
+ * the prototype's own target (the safehouse, then the nearest supply). The Distance run reaches the safehouse. The
+ * Supply Run loses its last life after 3 supplies: with Denzel's 7 Dec 2026 numbers no run tried reached the warehouse
+ * (320 easy runs at 12 to 17 km/h, seeds 1 to 80). PrototypeParityTest plays the same fixes through the Kotlin port
+ * with the same random numbers.
  *
  * Run from the repository root:  node chase/prototype/parity/make-goal-traces.js
  */
@@ -46,5 +48,5 @@ function play(name, difficulty, gameMode, seed, kmh, offRouteS, maxFixes) {
   console.log(`${name}: fixes ${i}, won ${!!mgr.won}, lives ${mgr.lives}, supplies ${mgr.suppliesCollected}, max zombies ${Math.max(...lines.filter((l) => l.startsWith('S ')).map((l) => +l.split(' ')[5]))}`);
 }
 
-play('distance-trace.txt', 'MEDIUM', 'DISTANCE', 1, 9, 90, 3000); // the safehouse reached, after 2 catches
-play('supply-trace.txt', 'EASY', 'SUPPLY_RUN', 2, 14, 0, 5000); // 5 supplies and the warehouse, after 2 catches
+play('distance-trace.txt', 'MEDIUM', 'DISTANCE', 26, 9, 60, 3000); // the safehouse reached, after 2 catches
+play('supply-trace.txt', 'EASY', 'SUPPLY_RUN', 63, 14, 0, 8000); // 3 supplies, then the last life lost

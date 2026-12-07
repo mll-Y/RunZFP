@@ -10,7 +10,7 @@ data class ChaseModel(
 )
 
 /**
- * The route predictor's counts: for each 25 m square of the map, how often the runner left it in each of 8 directions.
+ * The route predictor's counts: for each 35 m square of the map (25 m until 7 Dec 2026), how often the runner left it in each of 8 directions.
  *
  * @property cells "row,col" to 8 counts (N, NE, E, ...).
  * @property cells2 "row,col|arrivedFrom" to 8 counts: the same, split by the direction the runner came in with.

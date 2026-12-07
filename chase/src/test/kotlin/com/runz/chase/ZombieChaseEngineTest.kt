@@ -46,10 +46,10 @@ class ZombieChaseEngineTest {
         val engine = startedEngine(runner)
         val states = runner.stand(engine, 20 * 60)
 
-        assertEquals(2, states[0].zombies.size) // the opening wave: two at the start
-        assertEquals(2, states[178].zombies.size) // the clock passes the opening wave at 3 minutes
-        assertEquals(3, states[179].zombies.size) // then one more every 90 s
-        assertEquals(12, states.last().zombies.size) // up to 12
+        assertEquals(3, states[0].zombies.size) // the opening wave: three at the start
+        assertEquals(3, states[58].zombies.size) // the clock passes the opening wave at 1 minute
+        assertEquals(4, states[59].zombies.size) // then one more every 30 s
+        assertEquals(42, states.last().zombies.size) // with no limit: 2 + 1 per 30 s after 20 minutes
         assertTrue(states.none { it.caught })
         assertEquals(3, states.last().livesLeft)
         assertTrue(states.drop(60).all { it.nearestM!! >= 34.9 }) // they hold 35 m away
@@ -63,7 +63,7 @@ class ZombieChaseEngineTest {
 
         val catches = states.indices.filter { states[it].caught }
         assertEquals(3, catches.size)
-        catches.zipWithNext { a, b -> assertTrue("20 s of grace after a catch", b - a >= 20) }
+        catches.zipWithNext { a, b -> assertTrue("60 s of grace after a catch in endless", b - a >= 60) }
         assertEquals(listOf(2, 1, 0), catches.map { states[it].livesLeft })
         assertEquals(ChaseOutcome.OutOfLives, states[catches.last()].outcome) // endless: only the last life ends it
         assertTrue(states.take(catches.last()).all { it.outcome == null })
@@ -190,7 +190,7 @@ class ZombieChaseEngineTest {
         engine.start(first, Difficulty.Normal, GameMode.Distance)
         val state = engine.onFix(first)
 
-        assertEquals(2, state.zombies.size) // Normal starts with one, plus the opening wave's one
+        assertEquals(4, state.zombies.size) // Normal starts with three, plus the opening wave's one
         state.zombies.forEach { z ->
             val away = ChaseGeo.distanceM(first.lat, first.lon, z.lat, z.lon)
             assertTrue("zombie ${z.id} is $away m away", away in 50.0..120.0)

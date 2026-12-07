@@ -30,8 +30,16 @@ class ChaseModelTextTest {
     fun aBrokenFileGivesNothingSoTheNextChaseStartsFresh() {
         assertNull(ChaseModelText.read(""))
         assertNull(ChaseModelText.read("something else"))
-        assertNull(ChaseModelText.read("runz-chase-model 1\ncell 1,2 0 1"))
-        assertNull(ChaseModelText.read("runz-chase-model 1\ntactic Sneaky 1 2"))
-        assertNull(ChaseModelText.read("runz-chase-model 1\nruns"))
+        assertNull(ChaseModelText.read("runz-chase-model 2\ncell 1,2 0 1"))
+        assertNull(ChaseModelText.read("runz-chase-model 2\ntactic Sneaky 1 2"))
+        assertNull(ChaseModelText.read("runz-chase-model 2\nruns"))
+    }
+
+    @Test
+    fun aFileFromBeforeTheBiggerSquaresGivesNothingSoTheNextChaseStartsFresh() {
+        // Version 1 counted routes in 25 m squares. Since 7 Dec 2026 they're 35 m (Denzel), so its squares are other places.
+        val old = ChaseModelText.write(model).replaceFirst("runz-chase-model 2", "runz-chase-model 1")
+        assertNull(ChaseModelText.read(old))
+        assertEquals(model, ChaseModelText.read(ChaseModelText.write(model)))
     }
 }

@@ -18,11 +18,12 @@ import kotlin.random.Random
  * ChaseManager). All of it runs on the phone (FR-08).
  *
  * - Zombies: Idle (shambling toward the runner), Aggro (chasing), Search (lost the runner), Retreat (after a catch).
- * - More zombies over time (FR-09, FR-10): an opening wave of two, 50 to 120 m away, then from 3 minutes one more
- *   every 90 s up to 12, each from a different side.
+ * - More zombies over time (FR-09, FR-10), each from a different side: an opening wave of one more than the start
+ *   number, 50 to 120 m away, then more by the clock. Endless: three at the start, then one more every 30 s from
+ *   1 minute, with no limit.
  * - Faster the farther away (FR-04), capped at 16 km/h, plus up to +3 km/h over 30 minutes in endless.
  * - A catch (FR-07, NFR-09): inside a 20 to 35 m zone (2.5 x the GPS accuracy) on 2 fixes in a row. It costs a life
- *   and gives 20 s of grace while the zombies back off. After 3 catches the chase is over.
+ *   and gives a grace period (60 s in endless) while the zombies back off. After 3 catches the chase is over.
  * - Safe limits: faster than 22 km/h for 5 s (a bike or a car) freezes the chase until below 18 km/h for 5 s (FR-21);
  *   when the runner stands still, zombies stop 35 m away; a GPS jump is ignored until 3 fixes agree.
  * - The AI: a route predictor, a tactic picker (direct, intercept, ambush) and the trained Q-table ("learned").
