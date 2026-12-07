@@ -84,6 +84,13 @@ private const val SAFEHOUSE_M = 300.0
 fun safehouseDistanceFor(difficulty: com.runz.core.Difficulty): Double = checkNotNull(configFor(difficulty).goalM)
 
 /**
+ * How long the zombies back off after a catch, in seconds of running time (Denzel's `graceS`). The app's sound and
+ * vibration cues stay quiet meanwhile (FR-18).
+ */
+fun graceSecondsFor(gameMode: com.runz.core.GameMode, difficulty: com.runz.core.Difficulty): Double =
+    if (gameMode == com.runz.core.GameMode.Endless) ENDLESS.graceS else configFor(difficulty).graceS
+
+/**
  * Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
  * (an opening wave of three, then from 1 minute one more zombie every 30 s with no limit, and zombies gain up to
  * +3 km/h over 30 minutes). Denzel's `ENDLESS_CONFIG`, 7 Dec 2026.
