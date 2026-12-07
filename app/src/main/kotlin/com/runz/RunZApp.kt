@@ -28,6 +28,7 @@ import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
 import com.runz.run.lastKnownSpot
+import com.runz.run.safehouseLeftM
 import com.runz.run.startSpotIfMapAllowed
 import com.runz.ui.HomeScreen
 import com.runz.ui.RunScreen
@@ -157,9 +158,12 @@ fun RunZApp(
                     // Before the first position the chase has no state yet: then the number this difficulty has.
                     suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 }
                         ?: supplyCountFor(selectedDifficulty),
-                    safehouseRemainingM = snapshot.chase?.let { chase ->
-                        chase.goalM?.let { goal -> (goal - chase.distanceM).coerceAtLeast(0.0) }
-                    } ?: 0.0,
+                    // The safehouse is a place (Denzel, 7 Dec 2026): the straight line to it, not the distance run.
+                    safehouseRemainingM = safehouseLeftM(
+                        target = snapshot.chase?.target?.takeIf { selectedMode == GameMode.Distance },
+                        runner = snapshot.runner,
+                        difficulty = selectedDifficulty,
+                    ),
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.runner,
