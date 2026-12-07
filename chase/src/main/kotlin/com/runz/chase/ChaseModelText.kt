@@ -4,7 +4,7 @@ package com.runz.chase
  * A [ChaseModel] as plain text, one fact per line, so the app can keep it in a file without a library:
  *
  * ```
- * runz-chase-model 1
+ * runz-chase-model 2
  * runs 2
  * lat0 51.4416
  * cell 228846,10870 0 3 1 0 0 0 0 0
@@ -13,7 +13,11 @@ package com.runz.chase
  * ```
  */
 object ChaseModelText {
-    private const val HEADER = "runz-chase-model 1"
+    /**
+     * Version 2 since 7 Dec 2026: the route predictor's squares went from 25 m to 35 m (Denzel), so the squares in a
+     * version 1 file are other places. A version 1 file reads as null, and the next chase starts fresh.
+     */
+    private const val HEADER = "runz-chase-model 2"
 
     fun write(model: ChaseModel): String = buildString {
         appendLine(HEADER)

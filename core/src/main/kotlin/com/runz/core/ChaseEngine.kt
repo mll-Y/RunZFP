@@ -5,7 +5,7 @@ data class Zombie(val id: Int, val lat: Double, val lon: Double)
 
 /** How a chase ended. The chase decides it, and the run then ends by itself. */
 enum class ChaseOutcome {
-    /** The runner survived until the chase's timer ran out (Denzel, 16 Nov 2026). */
+    /** The runner reached the goal: the safehouse in Distance, the warehouse in Supply Run. */
     Escaped,
 
     /** The runner lost their last life (Denzel: 3 lives). After the last life the run ends (Rafiq, 17 Nov 2026). */
@@ -39,7 +39,7 @@ data class ChaseState(
     val suppliesTotal: Int = 0,
 )
 
-/** A location the runner is asked to reach in Supply Run mode. */
+/** A place the runner is asked to reach: the safehouse in Distance, a supply or the warehouse in Supply Run. */
 data class ChaseTarget(val name: String, val lat: Double, val lon: Double)
 
 /**

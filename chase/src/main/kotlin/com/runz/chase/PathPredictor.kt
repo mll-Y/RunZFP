@@ -11,7 +11,7 @@ internal data class PredictedPath(val points: List<PathPoint>, val fromHistory: 
 
 /**
  * Guesses where the runner goes next (Denzel's PathPredictor, "order 2"). It learns which way the runner went from
- * each 25 m square: from earlier runs, and since 3 Dec 2026 from this run too, stretch by stretch as it's run.
+ * each 35 m square (25 m until 7 Dec 2026): from earlier runs, and since 3 Dec 2026 from this run too, stretch by stretch as it's run.
  * With no history (the start of a first run) it guesses: straight on, with a random wobble.
  */
 internal class PathPredictor(private val rng: () -> Double, saved: PredictorModel? = null, private val order: Int = 2) {
@@ -145,8 +145,8 @@ internal class PathPredictor(private val rng: () -> Double, saved: PredictorMode
     }
 
     private companion object {
-        const val CELL_M = 25.0 // prediction grid size
-        const val STEP_M = 20.0 // prediction step length
+        const val CELL_M = 35.0 // prediction grid size
+        const val STEP_M = 40.0 // prediction step length
         const val RANDOM_TURN_DEG = 40.0 // random wobble per step when there is no history
         const val MIN_SAMPLES = 2 // fewer past passes than this around a square is not enough to trust
 

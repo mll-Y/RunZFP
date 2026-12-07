@@ -7,18 +7,19 @@ package com.runz.core
  * @property id the board's name on the server, Denzel's name in lower case.
  */
 enum class GameMode(val id: String) {
-    /** Reach the selected distance before losing all lives. */
+    /** Reach the safehouse, 300 m from the start, before losing all lives (Denzel, 7 Dec 2026). */
     Distance("distance"),
     /** Endless survival: no timer, and only being caught too many times ends it. */
     Endless("endless"),
-    /** Collect the supply caches (3, 5 or 10, by difficulty), then reach the warehouse. */
+    /** Collect the 5 supply caches (1, 2 or 5 km from the start, by difficulty), then reach the warehouse. */
     SupplyRun("supply_run"),
 }
 
 /**
  * The score this run puts on [mode]'s board. It's worked out on the phone, and the server takes it as it is.
  *
- * Endless: time survived in whole seconds. Distance and Supply Run: metres travelled.
+ * Endless: time survived in whole seconds. Distance and Supply Run: metres travelled. Distance still counts the
+ * metres run now that it ends at a safehouse 300 m away (Rafiq, 7 Dec 2026).
  */
 fun RunSummary.score(mode: GameMode): Long = when (mode) {
     GameMode.Distance -> distanceM.toLong()

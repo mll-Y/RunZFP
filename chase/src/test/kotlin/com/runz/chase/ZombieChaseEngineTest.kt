@@ -46,9 +46,10 @@ class ZombieChaseEngineTest {
         val engine = startedEngine(runner)
         val states = runner.stand(engine, 20 * 60)
 
-        assertEquals(1, states[88].zombies.size) // one at the start
-        assertEquals(2, states[90].zombies.size) // one more after 90 s
-        assertEquals(12, states.last().zombies.size) // up to 12
+        assertEquals(3, states[0].zombies.size) // the opening wave: three at the start
+        assertEquals(3, states[58].zombies.size) // the clock passes the opening wave at 1 minute
+        assertEquals(4, states[59].zombies.size) // then one more every 30 s
+        assertEquals(42, states.last().zombies.size) // with no limit: 2 + 1 per 30 s after 20 minutes
         assertTrue(states.none { it.caught })
         assertEquals(3, states.last().livesLeft)
         assertTrue(states.drop(60).all { it.nearestM!! >= 34.9 }) // they hold 35 m away
@@ -62,7 +63,7 @@ class ZombieChaseEngineTest {
 
         val catches = states.indices.filter { states[it].caught }
         assertEquals(3, catches.size)
-        catches.zipWithNext { a, b -> assertTrue("20 s of grace after a catch", b - a >= 20) }
+        catches.zipWithNext { a, b -> assertTrue("60 s of grace after a catch in endless", b - a >= 60) }
         assertEquals(listOf(2, 1, 0), catches.map { states[it].livesLeft })
         assertEquals(ChaseOutcome.OutOfLives, states[catches.last()].outcome) // endless: only the last life ends it
         assertTrue(states.take(catches.last()).all { it.outcome == null })
@@ -164,8 +165,8 @@ class ZombieChaseEngineTest {
     }
 
     @Test
-    fun aSupplyRunHasThreeFiveOrTenSuppliesByDifficulty() {
-        for ((difficulty, supplies) in listOf(Difficulty.Easy to 3, Difficulty.Normal to 5, Difficulty.Hard to 10)) {
+    fun aSupplyRunHasFiveSuppliesFartherOutTheHarderItIs() {
+        for ((difficulty, awayM) in listOf(Difficulty.Easy to 1_000.0, Difficulty.Normal to 2_000.0, Difficulty.Hard to 5_000.0)) {
             val runner = Runner()
             val engine = ZombieChaseEngine(random = mulberry32(1))
             val first = runner.fix()
@@ -173,9 +174,68 @@ class ZombieChaseEngineTest {
             engine.onFix(first)
             val state = runner.move(engine, 90.0, 8.0, 3).last()
 
-            assertEquals("$difficulty", supplies, state.suppliesTotal)
-            assertEquals("$difficulty", "Collect supplies: 0/$supplies", state.objective)
+            assertEquals("$difficulty", 5, state.suppliesTotal)
+            assertEquals("$difficulty", 5, supplyCountFor(difficulty))
+            assertEquals("$difficulty", "Collect supplies: 0/5", state.objective)
+            val next = checkNotNull(state.target)
+            assertEquals("$difficulty", awayM, ChaseGeo.distanceM(first.lat, first.lon, next.lat, next.lon), 1e-6)
         }
+    }
+
+    @Test
+    fun theOpeningWaveIsOneMoreZombieAndComesCloser() {
+        val runner = Runner()
+        val engine = ZombieChaseEngine(random = mulberry32(1))
+        val first = runner.fix()
+        engine.start(first, Difficulty.Normal, GameMode.Distance)
+        val state = engine.onFix(first)
+
+        assertEquals(4, state.zombies.size) // Normal starts with three, plus the opening wave's one
+        state.zombies.forEach { z ->
+            val away = ChaseGeo.distanceM(first.lat, first.lon, z.lat, z.lon)
+            assertTrue("zombie ${z.id} is $away m away", away in 50.0..120.0)
+        }
+    }
+
+    @Test
+    fun aDistanceRunEndsAtTheSafehouse300mAway() {
+        val runner = Runner()
+        val engine = ZombieChaseEngine(random = mulberry32(1))
+        val first = runner.fix()
+        engine.start(first, Difficulty.Easy, GameMode.Distance)
+        val start = engine.onFix(first)
+        val safehouse = checkNotNull(start.target)
+
+        assertEquals("Safehouse", safehouse.name)
+        assertEquals(300.0, ChaseGeo.distanceM(first.lat, first.lon, safehouse.lat, safehouse.lon), 1e-6)
+        assertEquals("Reach the safehouse: 300 m", start.objective)
+        assertEquals(300.0, safehouseDistanceFor(Difficulty.Easy), 0.0)
+
+        var state = start
+        var seconds = 0
+        while (state.outcome == null && seconds < 600) {
+            val bearing = ChaseGeo.bearingDeg(runner.lat, runner.lon, safehouse.lat, safehouse.lon)
+            state = runner.move(engine, bearing, 12.0, 1).last()
+            seconds++
+        }
+        assertEquals(ChaseOutcome.Escaped, state.outcome)
+        val left = ChaseGeo.distanceM(runner.lat, runner.lon, safehouse.lat, safehouse.lon)
+        assertTrue("reached $left m from the safehouse", left <= 25.0) // the pickup zone: 25 m at 8 m GPS accuracy
+        assertEquals(safehouse, state.target) // the safehouse stays where it was put
+    }
+
+    @Test
+    fun runningTheDistanceTheOtherWayDoesntReachTheSafehouse() {
+        val runner = Runner()
+        val engine = ZombieChaseEngine(random = mulberry32(1))
+        val first = runner.fix()
+        engine.start(first, Difficulty.Easy, GameMode.Distance)
+        val safehouse = checkNotNull(engine.onFix(first).target)
+        val away = ChaseGeo.norm360(ChaseGeo.bearingDeg(first.lat, first.lon, safehouse.lat, safehouse.lon) + 180)
+        val states = runner.move(engine, away, 12.0, 150) // 500 m, the wrong way
+
+        assertTrue(states.last().distanceM > 300)
+        assertTrue(states.none { it.outcome == ChaseOutcome.Escaped })
     }
 
     @Test

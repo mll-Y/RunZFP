@@ -81,7 +81,7 @@ class RunControllerTest {
         run.start()
         advanceTimeBy(300_000) // the whole 5-minute route at 3 m/s
         val chaseState = run.snapshot.value.chase!!
-        assertEquals(4, chaseState.zombies.size) // one at the start, then one more every 90 s
+        assertEquals(11, chaseState.zombies.size) // three at the start, then one more every 30 s (Denzel, 7 Dec 2026)
         assertTrue(chaseState.livesLeft in 0..3)
 
         run.stop()

@@ -10,6 +10,7 @@ import com.runz.core.ChaseTarget
 import com.runz.core.Zombie
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 /**
@@ -17,17 +18,20 @@ import kotlin.random.Random
  * ChaseManager). All of it runs on the phone (FR-08).
  *
  * - Zombies: Idle (shambling toward the runner), Aggro (chasing), Search (lost the runner), Retreat (after a catch).
- * - More zombies over time (FR-09, FR-10): one at the start, one more every 90 s up to 12, each from a different side.
+ * - More zombies over time (FR-09, FR-10), each from a different side: an opening wave of one more than the start
+ *   number, 50 to 120 m away, then more by the clock. Endless: three at the start, then one more every 30 s from
+ *   1 minute, with no limit.
  * - Faster the farther away (FR-04), capped at 16 km/h, plus up to +3 km/h over 30 minutes in endless.
  * - A catch (FR-07, NFR-09): inside a 20 to 35 m zone (2.5 x the GPS accuracy) on 2 fixes in a row. It costs a life
- *   and gives 20 s of grace while the zombies back off. After 3 catches the chase is over.
+ *   and gives a grace period (60 s in endless) while the zombies back off. After 3 catches the chase is over.
  * - Safe limits: faster than 22 km/h for 5 s (a bike or a car) freezes the chase until below 18 km/h for 5 s (FR-21);
  *   when the runner stands still, zombies stop 35 m away; a GPS jump is ignored until 3 fixes agree.
  * - The AI: a route predictor, a tactic picker (direct, intercept, ambush) and the trained Q-table ("learned").
  *   The route predictor learns each stretch as it's run, so later in the same run it already knows the way taken.
  *
  * Distance and Supply Run use the prototype's difficulty profiles and objectives. Endless has no difficulty or timer.
- * A Supply Run has 3 supplies on easy, 5 on normal and 10 on hard.
+ * Distance: reach the safehouse, 300 m from the start in a random direction. Supply Run: 5 supplies, 1, 2 or 5 km from
+ * the start (easy, normal, hard), then the warehouse.
  *
  * @param model what the zombies learned on earlier runs ([end] hands it back), or null for a first run.
  * @param qTable the trained table for the "learned" tactic, or null to leave that tactic out.
@@ -51,6 +55,9 @@ class ZombieChaseEngine(
     private var checkpoints = mutableListOf<Checkpoint>()
     private var warehouse: LatLon? = null
     private var suppliesCollected = 0
+
+    /** Distance: where the safehouse is, placed at the run's first position. */
+    private var safehouse: LatLon? = null
 
     /** How many supplies this Supply Run has. 0 in the other game modes. */
     private var supplyCount = 0
@@ -99,6 +106,7 @@ class ZombieChaseEngine(
         checkpoints = mutableListOf()
         warehouse = null
         suppliesCollected = 0
+        safehouse = null
         supplyCount = if (gameMode == GameMode.SupplyRun) supplyCountFor(difficulty) else 0
         runRecorded = false
         graceLeftS = 0.0
@@ -234,10 +242,14 @@ class ZombieChaseEngine(
 
     private fun goalReached(pl: Runner): Boolean = when (gameMode) {
         GameMode.Endless -> false
-        GameMode.Distance -> distanceM >= (cfg.goalM ?: Double.POSITIVE_INFINITY)
+        GameMode.Distance -> {
+            val home = safehouse ?: ChaseGeo.destination(pl.lat, pl.lon, random() * 360.0, checkNotNull(cfg.goalM))
+                .also { safehouse = it }
+            ChaseGeo.distanceM(pl.lat, pl.lon, home.lat, home.lon) <= pickupRadiusM(pl)
+        }
         GameMode.SupplyRun -> {
             if (checkpoints.isEmpty()) createCheckpoints(pl)
-            val radius = min(PICKUP_MAX_M, max(PICKUP_MIN_M, Safe.CATCH_ACCURACY_FACTOR * pl.accuracyM))
+            val radius = pickupRadiusM(pl)
             if (warehouse == null) {
                 checkpoints.forEach { checkpoint ->
                     if (!checkpoint.collected && ChaseGeo.distanceM(pl.lat, pl.lon, checkpoint.point.lat, checkpoint.point.lon) <= radius) {
@@ -257,11 +269,16 @@ class ZombieChaseEngine(
         }
     }
 
+    /** A safehouse, a supply or the warehouse counts as reached this close: 2.5 x the GPS accuracy, 25 to 40 m. */
+    private fun pickupRadiusM(pl: Runner): Double =
+        min(PICKUP_MAX_M, max(PICKUP_MIN_M, Safe.CATCH_ACCURACY_FACTOR * pl.accuracyM))
+
+    /** The supplies, evenly around the start, each at this difficulty's distance from it. */
     private fun createCheckpoints(pl: Runner) {
         val offset = random() * 360.0
+        val distance = checkNotNull(cfg.supplyDistanceM)
         checkpoints = MutableList(supplyCount) { index ->
             val bearing = ChaseGeo.norm360(offset + index * (360.0 / supplyCount) + (random() - 0.5) * 40.0)
-            val distance = CHECKPOINT_MIN_M + random() * (CHECKPOINT_MAX_M - CHECKPOINT_MIN_M)
             Checkpoint("Supply ${index + 1}", ChaseGeo.destination(pl.lat, pl.lon, bearing, distance))
         }
     }
@@ -352,22 +369,31 @@ class ZombieChaseEngine(
         if (lives <= 0) over = true
     }
 
-    /** FR-09, FR-10: more zombies over time, each from a different direction. */
+    /**
+     * FR-09, FR-10: more zombies over time, each from a different direction. The opening wave has [ChaseConfig.openingBonus]
+     * more than [ChaseConfig.startZombies] and comes closer. After it, the count follows the clock again.
+     */
     private fun spawnIfNeeded() {
-        val allowed = min(cfg.maxZombies, cfg.startZombies + StrictMath.floor(activeS / cfg.spawnEveryS).toInt())
+        val regularAllowed = cfg.startZombies + StrictMath.floor(activeS / cfg.spawnEveryS).toInt()
+        val openingCount = cfg.startZombies + cfg.openingBonus
+        val allowed = min(cfg.maxZombies, max(regularAllowed, if (spawnCount < openingCount) openingCount else 0))
         while (zombies.size < allowed) {
             val pl = checkNotNull(runner)
+            val initialWave = spawnCount < openingCount
             var pos: LatLon? = null
-            // Every second zombie is an ambush on the predicted route, once there is history from 2 runs.
+            // Every second zombie is an ambush on the predicted route, once there is history from 2 runs. Not in the
+            // opening wave.
             val heading = pl.heading
-            if (predictor.runs >= 2 && spawnCount % 2 == 1 && heading != null) {
+            if (!initialWave && predictor.runs >= 2 && spawnCount % 2 == 1 && heading != null) {
                 val predicted = predictor.predictPath(pl.lat, pl.lon, heading, 150.0, cfg.minConfidence)
                 if (predicted.fromHistory) predicted.points.last().let { pos = LatLon(it.lat, it.lon) }
             }
             val at = pos ?: run {
                 val sector = nextSector()
                 val bearing = ChaseGeo.norm360((heading ?: 0.0) + sector * 45 + (random() - 0.5) * 30)
-                val dist = Safe.MIN_SPAWN_DIST_M + random() * (Safe.MAX_SPAWN_DIST_M - Safe.MIN_SPAWN_DIST_M)
+                val minDist = if (initialWave) Safe.INITIAL_SPAWN_MIN_M else Safe.MIN_SPAWN_DIST_M
+                val maxDist = if (initialWave) Safe.INITIAL_SPAWN_MAX_M else Safe.MAX_SPAWN_DIST_M
+                val dist = minDist + random() * (maxDist - minDist)
                 ChaseGeo.destination(pl.lat, pl.lon, bearing, dist)
             }
             zombies += ZombieAgent(nextId++, at.lat, at.lon, cfg)
@@ -394,8 +420,11 @@ class ZombieChaseEngine(
 
     private fun state(outcome: ChaseOutcome? = if (over) ChaseOutcome.OutOfLives else null): ChaseState {
         val pl = runner
+        val home = safehouse
         val target = when {
-            gameMode != GameMode.SupplyRun || pl == null -> null
+            pl == null -> null
+            gameMode == GameMode.Distance -> home?.let { ChaseTarget("Safehouse", it.lat, it.lon) }
+            gameMode != GameMode.SupplyRun -> null
             warehouse != null -> ChaseTarget("Warehouse", warehouse!!.lat, warehouse!!.lon)
             else -> checkpoints.filterNot { it.collected }
                 .minByOrNull { ChaseGeo.distanceM(pl.lat, pl.lon, it.point.lat, it.point.lon) }
@@ -405,7 +434,10 @@ class ZombieChaseEngine(
         val suppliesTotal = if (checkpoints.isNotEmpty()) checkpoints.size else supplyCount
         val objective = when (gameMode) {
             GameMode.Endless -> "Endless · ${activeS.toLong() / 60}:${(activeS.toLong() % 60).toString().padStart(2, '0')} · ${distanceM.toInt()} m"
-            GameMode.Distance -> "Run ${distanceM.toInt()} / ${cfg.goalM?.toInt() ?: 0} m"
+            GameMode.Distance -> {
+                val left = if (home != null && pl != null) ChaseGeo.distanceM(pl.lat, pl.lon, home.lat, home.lon) else cfg.goalM ?: 0.0
+                "Reach the safehouse: ${left.roundToLong()} m"
+            }
             GameMode.SupplyRun -> if (warehouse != null) "All supplies collected: reach the warehouse" else "Collect supplies: $suppliesCollected/$suppliesTotal"
         }
         return ChaseState(
