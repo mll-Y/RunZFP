@@ -239,10 +239,11 @@ private fun addRunLayers(style: Style) {
             textIgnorePlacement(true),
         ),
     )
-    // Under the zombie dots: Berk's glow, a soft red circle about twice the dot's size (his radar: 43 px around 18 px).
+    // Under the zombie dots: Berk's glow, a soft red circle fading out at about 2.5 times the dot's size (his radar:
+    // 43 px around an 18 px dot).
     style.addLayer(
         CircleLayer(ZOMBIE_GLOW, ZOMBIES).withProperties(
-            circleColor(Color.rgb(229, 57, 53)), circleRadius(22f), circleBlur(1f), circleOpacity(0.55f),
+            circleColor(Color.rgb(229, 57, 53)), circleRadius(28f), circleBlur(0.9f), circleOpacity(0.75f),
         ),
     )
     style.addLayer(
