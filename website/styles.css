@@ -297,8 +297,8 @@ h1, h2, .brand, .step-num, .mode-head h3, .lb-head h3, .strip-list strong {
 h1 { font-size: clamp(3rem, 8.5vw, 6rem); line-height: .95; }
 h2 { font-size: clamp(2.2rem, 5vw, 3.6rem); text-transform: uppercase; line-height: 1; }
 .brand { font-size: 1.7rem; }
-.brand img { transition: transform .2s; }
-.brand:hover img { transform: rotate(-8deg) scale(1.08); }
+.brand img { display: block; border-radius: 8px; transition: transform .2s; }
+.brand:hover img { transform: scale(1.05); }
 
 /* Flickering, glitchy headline */
 .glitch { position: relative; animation: flicker 6s infinite; text-shadow: 3px 0 rgba(227, 38, 47, .55), -3px 0 rgba(0, 220, 255, .18); }
