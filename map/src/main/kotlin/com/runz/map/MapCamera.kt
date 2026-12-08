@@ -55,4 +55,39 @@ object MapCamera {
         }
         return Bounds(south, west, north, east)
     }
+
+    /**
+     * What the map's button brings it back to (Rafiq, 8 Dec 2026: "people want to be able to look around"): the
+     * runner during a run, the whole route on the summary, and nothing in the Create Game box, which has no button.
+     */
+    enum class Home { Runner, Route, None }
+
+    /** What a finger did on the map: a drag with one finger, or anything else (a pinch, a twist, a double tap). */
+    enum class Touch { Drag, Other }
+
+    /**
+     * Where the map looks, against its [home]: [away] once a finger moved it off, and [zoom], how close the runner
+     * likes the map while it follows them.
+     */
+    data class Look(val home: Home, val away: Boolean = false, val zoom: Double = RUN_ZOOM) {
+        /** The map moves along with the runner. */
+        val follows: Boolean get() = home == Home.Runner && !away
+
+        /**
+         * After a [touch]. During a run only a one-finger drag looks around. A pinch, a twist or a double tap zooms
+         * or turns the map around the runner and it keeps following, so they don't have to find themselves again
+         * (NFR-07). On the summary, any touch moves the map off the whole route.
+         */
+        fun touched(touch: Touch): Look = when (home) {
+            Home.Runner -> if (touch == Touch.Drag) copy(away = true) else this
+            Home.Route -> copy(away = true)
+            Home.None -> this
+        }
+
+        /** The finger let go with the map at [zoomNow]. While the map follows the runner, that's their zoom now. */
+        fun settled(zoomNow: Double): Look = if (follows) copy(zoom = zoomNow) else this
+
+        /** The button: back on the runner at their zoom, or the whole route again. */
+        fun back(): Look = copy(away = false)
+    }
 }

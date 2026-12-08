@@ -112,7 +112,10 @@ fun RunZApp(
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
                 createMap = if (consent.useOpenFreeMap) {
-                    { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) }
+                    { area ->
+                        // No runner yet, so nothing to follow: the map can be moved freely, with no button to go back.
+                        RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area, followRunner = false)
+                    }
                 } else null,
                 scoreboard = boardState.toScoreboard(displayName),
                 onRetryScoreboard = { board.show(boardState.mode) },
