@@ -171,6 +171,7 @@ fun RunZApp(
                             route = snapshot.route,
                             modifier = area,
                             startAt = startAt,
+                            target = snapshot.chase?.target,
                         )
                     } else null,
                 )

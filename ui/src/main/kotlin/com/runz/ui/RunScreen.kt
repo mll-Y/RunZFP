@@ -112,10 +112,10 @@ fun RunScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             val mapArea = Modifier.fillMaxWidth().weight(1f)
-            if (map != null) {
-                map(mapArea)
-            } else {
-                Box(modifier = mapArea) {
+            Box(modifier = mapArea) {
+                if (map != null) {
+                    map(Modifier.fillMaxSize())
+                } else {
                     ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxSize())
                     Icon(
                         imageVector = Icons.Filled.Inventory2,
@@ -124,6 +124,15 @@ fun RunScreen(
                         modifier = Modifier
                             .size(24.dp)
                             .offset { IntOffset(220, 120) },
+                    )
+                }
+                // Berk's arrow (#48), pointing from the runner to the next supply, the warehouse or the safehouse,
+                // which are often off the map. North is up on the map and the radar, so it's the compass direction.
+                val target = chase?.target
+                if (runner != null && target != null) {
+                    SupplyArrow(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        angleDeg = Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon).toFloat(),
                     )
                 }
             }
