@@ -208,6 +208,14 @@ p { margin: 0 0 1em; }
 .lb-grid { display: grid; gap: 40px; align-items: start; }
 @media (min-width: 900px) { .lb-grid { grid-template-columns: 1fr 1.1fr; } }
 .lb-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.lb-tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 18px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; }
+.lb-tab {
+  flex: 1; padding: 8px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  font: inherit; font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; cursor: pointer;
+}
+.lb-tab:hover { color: #fff; }
+.lb-tab[aria-selected="true"] { background: var(--red); color: #fff; }
+.lb-tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .lb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .lb-head h3 { margin: 0; text-transform: uppercase; font-size: 1.4rem; }
 .lb-notice { background: var(--bg); border: 1px dashed var(--line); border-radius: 12px; padding: 14px 16px; color: var(--muted); }

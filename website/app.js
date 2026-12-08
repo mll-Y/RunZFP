@@ -74,15 +74,9 @@
   var table = document.querySelector("[data-lb-table]");
   var body = document.querySelector("[data-lb-body]");
   var caption = document.querySelector("[data-lb-caption]");
-
-  // Made-up nicknames, shown only while there's no public API, and always labelled as examples.
-  var EXAMPLE_ENTRIES = [
-    { rank: 1, displayName: "Example runner A", score: 2712 },
-    { rank: 2, displayName: "Example runner B", score: 2245 },
-    { rank: 3, displayName: "Example runner C", score: 1930 },
-    { rank: 4, displayName: "Example runner D", score: 1504 },
-    { rank: 5, displayName: "Example runner E", score: 1187 },
-  ];
+  var title = document.querySelector("[data-lb-title]");
+  var scoreHead = document.querySelector("[data-lb-score-head]");
+  var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-lb-mode]"));
 
   /** Endless score = whole seconds survived, shown as h:mm:ss or m:ss. */
   function formatSurvived(seconds) {
@@ -94,35 +88,46 @@
     return (h > 0 ? h + ":" : "") + mm + ":" + String(sec).padStart(2, "0");
   }
 
+  /** Supply Run and Safehouse score = metres run, shown as "850 m" or "2.35 km". */
+  function formatDistance(metres) {
+    var m = Math.max(0, Math.floor(metres));
+    return m < 1000 ? m + " m" : (m / 1000).toFixed(2) + " km";
+  }
+
+  // One board per game mode. The ids are the ones the app sends to the server.
+  var MODES = {
+    endless: { name: "Endless", scoreName: "Time survived", format: formatSurvived },
+    supply_run: { name: "Supply Run", scoreName: "Distance", format: formatDistance },
+    safehouse: { name: "Safehouse", scoreName: "Distance", format: formatDistance },
+  };
+  var current = "endless";
+  var cache = {}; // mode -> entries, so switching back doesn't load the board again
+  var latestLoad = 0; // only the newest load may fill the table
+
   function showNotice(html) {
     notice.innerHTML = html; // only fixed strings from this file, never server data
     notice.hidden = false;
   }
 
-  function renderRows(entries, example) {
+  function addRow(values) {
+    var tr = document.createElement("tr");
+    values.forEach(function (value, i) {
+      var td = document.createElement("td");
+      td.textContent = value; // textContent, so a nickname can never inject HTML
+      if (i === 2) td.className = "num";
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  }
+
+  function renderRows(entries) {
+    var format = MODES[current].format;
     body.textContent = "";
     entries.forEach(function (entry) {
-      var tr = document.createElement("tr");
-      if (example) tr.className = "lb-example";
-      [String(entry.rank), entry.displayName, formatSurvived(entry.score)].forEach(function (value, i) {
-        var td = document.createElement("td");
-        td.textContent = value; // textContent, so a nickname can never inject HTML
-        if (i === 2) td.className = "num";
-        tr.appendChild(td);
-      });
-      body.appendChild(tr);
+      addRow([String(entry.rank), entry.displayName, format(entry.score)]);
     });
     // Fill the free places up to 10 with dashes, so the numbers 1 to 10 always show.
-    for (var rank = entries.length + 1; rank <= 10; rank++) {
-      var row = document.createElement("tr");
-      [String(rank), "—", "—"].forEach(function (value, i) {
-        var td = document.createElement("td");
-        td.textContent = value;
-        if (i === 2) td.className = "num";
-        row.appendChild(td);
-      });
-      body.appendChild(row);
-    }
+    for (var rank = entries.length + 1; rank <= 10; rank++) addRow([String(rank), "—", "—"]);
     table.hidden = false;
   }
 
@@ -131,17 +136,18 @@
     notice.hidden = true;
     badge.style.display = "none"; // .badge sets display, so the hidden attribute alone would not hide it
     body.textContent = "";
-    for (var rank = 1; rank <= 10; rank++) {
-      var tr = document.createElement("tr");
-      [String(rank), "—", "—"].forEach(function (value, i) {
-        var td = document.createElement("td");
-        td.textContent = value;
-        if (i === 2) td.className = "num";
-        tr.appendChild(td);
-      });
-      body.appendChild(tr);
-    }
+    for (var rank = 1; rank <= 10; rank++) addRow([String(rank), "—", "—"]);
     table.hidden = false;
+  }
+
+  function showEntries(entries) {
+    notice.hidden = true;
+    badge.style.display = "";
+    badge.textContent = "Live";
+    badge.classList.add("badge-live");
+    caption.textContent = MODES[current].name + " leaderboard, top " + entries.length;
+    if (entries.length === 0) showNotice("No scores yet. Be the first on the board!");
+    renderRows(entries);
   }
 
   /** Keeps only public fields: rank, nickname (max 20 characters, as in the app) and score. */
@@ -156,14 +162,34 @@
     });
   }
 
-  function loadLeaderboard() {
-    var api = httpsUrl(config.leaderboardApiUrl);
-    if (!api) {
-      showComingSoon("The public leaderboard isn't online yet.");
+  function loadLeaderboard(mode) {
+    current = mode;
+    var load = ++latestLoad;
+    title.textContent = MODES[mode].name;
+    scoreHead.textContent = MODES[mode].scoreName;
+    caption.textContent = MODES[mode].name + " leaderboard";
+    tabs.forEach(function (tab) {
+      var on = tab.getAttribute("data-lb-mode") === mode;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+    });
+
+    if (cache[mode]) {
+      showEntries(cache[mode]);
       return;
     }
-    api.searchParams.set("mode", "endless");
+
+    var api = httpsUrl(config.leaderboardApiUrl);
+    if (!api) {
+      showComingSoon();
+      return;
+    }
+    api.searchParams.set("mode", mode);
     api.searchParams.set("limit", "10");
+
+    badge.style.display = "";
+    badge.textContent = "Loading…";
+    badge.classList.remove("badge-live");
 
     var controller = "AbortController" in window ? new AbortController() : null;
     var timer = setTimeout(function () { if (controller) controller.abort(); }, 8000);
@@ -182,22 +208,30 @@
       })
       .then(function (data) {
         var entries = cleanEntries(data);
-        notice.hidden = true;
-        badge.textContent = "Live";
-        badge.classList.add("badge-live");
-        caption.textContent = "Endless leaderboard, top " + entries.length;
-        if (entries.length === 0) {
-          showNotice("No scores yet. Be the first on the board!");
-        }
-        renderRows(entries, false);
+        cache[mode] = entries;
+        if (load === latestLoad) showEntries(entries);
       })
       .catch(function () {
-        showComingSoon("We couldn't reach the leaderboard right now.");
+        if (load === latestLoad) showComingSoon();
       })
       .then(function () { clearTimeout(timer); });
   }
 
-  if (badge && notice && table && body) loadLeaderboard();
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () {
+      var mode = tab.getAttribute("data-lb-mode");
+      if (MODES[mode] && mode !== current) loadLeaderboard(mode);
+    });
+    // Left and right arrows move between the tabs.
+    tab.addEventListener("keydown", function (event) {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      var next = tabs[(i + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  });
+
+  if (badge && notice && table && body && title && scoreHead) loadLeaderboard("endless");
 
   /* ---------- Footer year ---------- */
   var year = document.querySelector("[data-year]");
