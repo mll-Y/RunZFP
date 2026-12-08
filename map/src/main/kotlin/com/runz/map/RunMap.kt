@@ -190,7 +190,8 @@ fun RunMap(
             loaded.uiSettings.compassGravity = Gravity.TOP or Gravity.START
             loaded.uiSettings.setCompassMargins(compassMarginPx, compassMarginPx, compassMarginPx, compassMarginPx)
             // How far the map is turned, for Berk's arrow: during a twist each whole degree, and exactly at the end.
-            var toldBearing = loaded.cameraPosition.bearing
+            // The app starts from north up.
+            var toldBearing = 0.0
             fun tellBearing(exactly: Boolean) {
                 val bearing = loaded.cameraPosition.bearing
                 if (bearing != toldBearing && (exactly || abs(bearing - toldBearing) >= 1.0)) {
