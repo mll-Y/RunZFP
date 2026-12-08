@@ -283,4 +283,93 @@ class LocationFilterTest {
         val (_, north) = Geo.offsetM(52.0, 5.0, last!!.lat, last!!.lon)
         assertEquals(180.0, north, 5.0)
     }
+
+    // Standing still
+
+    // a phone lying still: the position wobbles up to 3 m and the GPS speed reads a little above 0
+    private val wobbleM = listOf(0.0 to 0.0, 2.0 to -1.0, -1.5 to 2.5, 3.0 to 1.0, -2.0 to -3.0, 0.5 to 2.0)
+    private val stillSpeeds = listOf(0.1f, 0.3f, 0.0f, 0.45f, 0.2f, 0.05f)
+
+    private fun standStill(fromS: Int, toS: Int, northM: Double = 0.0, withSpeed: Boolean = true): List<Fix> =
+        (fromS..toS).mapNotNull { s ->
+            val (n, e) = wobbleM[s % wobbleM.size]
+            val speed = if (withSpeed) stillSpeeds[s % stillSpeeds.size] else null
+            updates(send(fix(s * 1_000L, northM = northM + n, eastM = e, speedMps = speed))).singleOrNull()?.fix
+        }
+
+    private fun metres(fixes: List<Fix>) = fixes.zipWithNext { a, b -> Geo.distanceM(a, b) }.sum()
+
+    @Test
+    fun standingStillGivesOneSpotWithSpeedZero() {
+        val out = standStill(1, 120)
+        val held = out.drop(8) // it takes a few seconds to be sure
+        assertTrue(held.all { it.speedMps == 0f })
+        assertEquals(1, held.map { it.lat to it.lon }.distinct().size)
+        assertEquals(0.0, metres(held), 0.0) // two minutes at a traffic light add no distance
+        val (east, north) = Geo.offsetM(52.0, 5.0, held.first().lat, held.first().lon)
+        assertTrue("the spot is ${north}m N ${east}m E of where they stand", Math.hypot(north, east) < 3.0)
+    }
+
+    @Test
+    fun oneHighSpeedReadingDoesntEndStandingStill() {
+        val before = standStill(1, 20).last()
+        val odd = updates(send(fix(21_000, speedMps = 2.0f))).single().fix
+        val after = standStill(22, 30)
+        assertEquals(before.lat to before.lon, odd.lat to odd.lon)
+        assertTrue((after + odd).all { it.lat == before.lat && it.lon == before.lon && it.speedMps == 0f })
+    }
+
+    @Test
+    fun movingOffIsFollowedWithinTwoOrThreePositions() {
+        for ((mps, within) in listOf(2.5 to 2, 1.5 to 3)) {
+            val filter = LocationFilter().apply { reset(nowMs = 0) }
+            fun go(s: Int, northM: Double, speed: Float) =
+                updates(filter.onFix(fix(s * 1_000L, northM = northM, speedMps = speed), nowMs = s * 1_000L)).single().fix
+            for (s in 1..20) updates(filter.onFix(fix(s * 1_000L, speedMps = 0.1f), nowMs = s * 1_000L))
+            val spot = go(21, 0.0, 0.1f)
+            assertEquals(0f, spot.speedMps)
+            val off = (1..within).map { go(21 + it, mps * it, mps.toFloat()) }
+            assertTrue("$mps m/s: moving again within $within positions", off.last().lat > spot.lat && off.last().speedMps!! > 0f)
+        }
+    }
+
+    @Test
+    fun aSteadyWalkIsNeverHeld() {
+        val out = (1..60).mapNotNull { s ->
+            updates(send(fix(s * 1_000L, northM = 1.2 * s, speedMps = 1.2f))).singleOrNull()?.fix
+        }
+        assertTrue(out.none { it.speedMps == 0f })
+        assertTrue(out.zipWithNext().all { (a, b) -> b.lat > a.lat })
+    }
+
+    @Test
+    fun aWalkerWithoutAGpsSpeedIsNeverHeld() {
+        val out = (1..60).mapNotNull { s -> updates(send(fix(s * 1_000L, northM = 1.2 * s))).singleOrNull()?.fix }
+        assertTrue(out.zipWithNext().all { (a, b) -> b.lat > a.lat })
+    }
+
+    @Test
+    fun withoutAGpsSpeedStandingStillTakesLongerAndLeavingTheCircleMovesOn() {
+        val out = standStill(1, 40, withSpeed = false)
+        assertTrue(out.take(9).zipWithNext().any { (a, b) -> a.lat != b.lat || a.lon != b.lon }) // not sure yet
+        val held = out.drop(14)
+        assertEquals(1, held.map { it.lat to it.lon }.distinct().size)
+        assertEquals(0f, held.last().speedMps)
+
+        // then they walk off north at 1.5 m/s, still without a GPS speed
+        val walk = (1..15).map { s -> updates(send(fix((40 + s) * 1_000L, northM = 1.5 * s))).single().fix }
+        val firstMove = walk.indexOfFirst { it.lat != held.last().lat }
+        assertTrue("moving again after ${firstMove + 1} positions", firstMove in 0..11)
+        assertTrue(walk.drop(firstMove).zipWithNext().all { (a, b) -> b.lat > a.lat })
+    }
+
+    @Test
+    fun aSlowGpsDriftWhileStandingStillDoesntMoveTheSpot() {
+        val spot = standStill(1, 20).last()
+        // the position drifts 12 m over 40 s while the GPS speed stays near 0
+        val drifted = (1..40).map { s ->
+            updates(send(fix((20 + s) * 1_000L, northM = 0.3 * s, speedMps = 0.1f))).single().fix
+        }
+        assertTrue(drifted.all { it.lat == spot.lat && it.lon == spot.lon })
+    }
 }

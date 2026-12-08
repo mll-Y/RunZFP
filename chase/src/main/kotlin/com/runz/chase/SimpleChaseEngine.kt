@@ -80,6 +80,6 @@ class SimpleChaseEngine(
 
     private fun stateFor(runner: Fix): ChaseState {
         val nearest = zombies.minOfOrNull { Geo.distanceM(runner.lat, runner.lon, it.lat, it.lon) }
-        return ChaseState(zombies, nearest, caught = nearest != null && nearest <= catchRadiusM)
+        return ChaseState(zombies, nearest, caught = nearest != null && nearest <= catchRadiusM, catchZoneM = catchRadiusM)
     }
 }

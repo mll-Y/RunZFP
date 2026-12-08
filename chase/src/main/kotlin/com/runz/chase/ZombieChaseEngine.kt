@@ -24,6 +24,8 @@ import kotlin.random.Random
  * - Faster the farther away (FR-04), capped at 16 km/h, plus up to +3 km/h over 30 minutes in endless.
  * - A catch (FR-07, NFR-09): inside a 20 to 35 m zone (2.5 x the GPS accuracy) on 2 fixes in a row. It costs a life
  *   and gives a grace period (60 s in endless) while the zombies back off. After 3 catches the chase is over.
+ *   A runner who has stood still long enough for the zombies to hold back is never caught: the catch zone can be as
+ *   wide as the distance they hold at (35 m), so a zombie waiting there could otherwise catch them.
  * - Safe limits: faster than 22 km/h for 5 s (a bike or a car) freezes the chase until below 18 km/h for 5 s (FR-21);
  *   when the runner stands still, zombies stop 35 m away; a GPS jump is ignored until 3 fixes agree.
  * - The AI: a route predictor, a tactic picker (direct, intercept, ambush) and the trained Q-table ("learned").
@@ -73,6 +75,9 @@ class ZombieChaseEngine(
     private var spawnCount = 0
     private var lives = Safe.LIVES
     private var over = false
+
+    /** The runner reached the goal. The chase is over then too, but as an escape, not out of lives. */
+    private var won = false
     private var activeS = 0.0
     private var graceLeftS = 0.0
     private var vehiclePaused = false
@@ -101,6 +106,7 @@ class ZombieChaseEngine(
         spawnCount = 0
         lives = Safe.LIVES
         over = false
+        won = false
         activeS = 0.0
         distanceM = 0.0
         checkpoints = mutableListOf()
@@ -151,7 +157,7 @@ class ZombieChaseEngine(
         // Safe limit: a sudden jump (a tunnel, Wi-Fi positioning) is ignored until it settles.
         if (last != null && !acceptFix(fix, last)) return state()
 
-        trackRunner(fix, dt)
+        trackRunner(fix)
         lastFix = fix
         val pl = checkNotNull(runner)
         val moved = if (last == null) 0.0 else ChaseGeo.distanceM(last.lat, last.lon, fix.lat, fix.lon)
@@ -179,7 +185,8 @@ class ZombieChaseEngine(
         if (moved < 60.0) distanceM += moved
         if (goalReached(pl)) {
             over = true
-            return state(outcome = ChaseOutcome.Escaped)
+            won = true
+            return state()
         }
         graceLeftS = max(0.0, graceLeftS - dt)
         val grace = graceLeftS > 0
@@ -200,8 +207,11 @@ class ZombieChaseEngine(
         val tick = Tick(pl, grace, hold, path, directRangeM = 2 * catchR)
         for (z in zombies) z.update(this, tick, dt)
 
-        // FR-07, NFR-09: a catch is being inside the catch zone on consecutive fixes.
-        if (!grace) {
+        // FR-07, NFR-09: a catch is being inside the catch zone on consecutive fixes. Not while the zombies hold back
+        // from a runner who stands still: a zombie waiting at the hold distance can be inside the widest catch zone.
+        if (hold) {
+            for (z in zombies) z.touchCount = 0
+        } else if (!grace) {
             for (z in zombies) {
                 if (z.mode != ZombieMode.Aggro) {
                     z.touchCount = 0
@@ -333,11 +343,14 @@ class ZombieChaseEngine(
         return false // this fix isn't used for movement
     }
 
-    private fun trackRunner(fix: Fix, dt: Double) {
+    private fun trackRunner(fix: Fix) {
         val prev = lastFix
         val moved = if (prev == null) 0.0 else ChaseGeo.distanceM(prev.lat, prev.lon, fix.lat, fix.lon)
         val gpsKmH = fix.speedMps?.toDouble()?.takeIf { it.isFinite() }?.let { it * 3.6 }
-        val raw = gpsKmH ?: if (dt > 0) (moved / dt) * 3.6 else 0.0
+        // Without a GPS speed: the distance over the real time between the fixes. [dt] is capped at 10 s, so after a
+        // longer gap it would make a jogger look like a bike and freeze the chase.
+        val secs = if (prev == null) 0.0 else (fix.timeMs - prev.timeMs) / 1000.0
+        val raw = gpsKmH ?: if (secs > 0) (moved / secs) * 3.6 else 0.0
         val old = runner
         val speedKmH = if (old != null) 0.5 * old.speedKmH + 0.5 * raw else raw
         var heading = old?.heading
@@ -418,7 +431,12 @@ class ZombieChaseEngine(
         return lastSector
     }
 
-    private fun state(outcome: ChaseOutcome? = if (over) ChaseOutcome.OutOfLives else null): ChaseState {
+    private fun state(): ChaseState {
+        val outcome = when {
+            won -> ChaseOutcome.Escaped
+            over -> ChaseOutcome.OutOfLives
+            else -> null
+        }
         val pl = runner
         val home = safehouse
         val target = when {
@@ -453,6 +471,7 @@ class ZombieChaseEngine(
             target = target,
             suppliesCollected = suppliesCollected,
             suppliesTotal = suppliesTotal,
+            catchZoneM = if (pl == null) null else catchRadiusM(),
         )
     }
 

@@ -48,12 +48,16 @@ class GpsLocationSource(
     // so changing the phone clock during a run doesnt mess up the times
     private var clockOffsetMs = 0L
 
-    // when the last real GPS position came in, wifi ones are worse so we skip them then
+    // when the last usable GPS position came in, wifi ones are worse so we skip them then
     private var lastGpsAt = 0L
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            if (location.provider == LocationManager.GPS_PROVIDER) lastGpsAt = now()
+            // only a GPS position the filter can use counts, or poor ones (under trees, between tall buildings) would
+            // keep out the wifi ones that still work, and the run would pause as signal lost
+            if (location.provider == LocationManager.GPS_PROVIDER && location.hasAccuracy() &&
+                location.accuracy <= filter.maxAccuracyM
+            ) lastGpsAt = now()
             else if (location.provider == LocationManager.NETWORK_PROVIDER && now() - lastGpsAt < 5_000) return
             filter.onFix(location.toFix(), now()).forEach(::send)
         }

@@ -15,10 +15,10 @@ import org.junit.Test
 /** Denzel's endless rules, played on a laptop with made-up runs (one fix a second). */
 class ZombieChaseEngineTest {
     /** A made-up runner: moves [kmh] in direction [bearing] for [seconds], one fix a second. */
-    private class Runner(var lat: Double = 51.4416, var lon: Double = 5.4697) {
+    private class Runner(var lat: Double = 51.4416, var lon: Double = 5.4697, val accuracyM: Float = 8f) {
         var t = 0L
 
-        fun fix(kmh: Double = 0.0, accuracyM: Float = 8f) = Fix(lat, lon, accuracyM, (kmh / 3.6).toFloat(), t)
+        fun fix(kmh: Double = 0.0) = Fix(lat, lon, accuracyM, (kmh / 3.6).toFloat(), t)
 
         fun move(engine: ZombieChaseEngine, bearing: Double, kmh: Double, seconds: Int): List<ChaseState> =
             List(seconds) {
@@ -56,6 +56,45 @@ class ZombieChaseEngineTest {
     }
 
     @Test
+    fun aRunnerWhoHasStoodStillIsNeverCaughtInAnyGameModeEvenWithAPoorGps() {
+        // With a GPS error of 14 m or more the catch zone is 35 m wide, as far as the zombies hold back. Before the
+        // fix, a zombie waiting there caught a runner standing still on Normal and Hard.
+        val setups = listOf(
+            GameMode.Endless to Difficulty.Normal,
+            GameMode.Distance to Difficulty.Easy,
+            GameMode.Distance to Difficulty.Normal,
+            GameMode.Distance to Difficulty.Hard,
+            GameMode.SupplyRun to Difficulty.Normal,
+            GameMode.SupplyRun to Difficulty.Hard,
+        )
+        for ((mode, difficulty) in setups) {
+            for (accuracy in listOf(8f, 14f, 20f, 30f)) {
+                for (seed in 1..5) {
+                    val runner = Runner(accuracyM = accuracy)
+                    val engine = ZombieChaseEngine(random = mulberry32(seed))
+                    val first = runner.fix()
+                    engine.start(first, difficulty, mode)
+                    engine.onFix(first)
+                    val states = runner.stand(engine, 5 * 60)
+                    // The zombies wait once the runner has stood still for 5 s. Before that, one may still catch them.
+                    val caughtLater = states.drop(10).indexOfFirst { it.caught }
+                    assertEquals("$mode $difficulty, ${accuracy}m GPS, seed $seed: caught at ${caughtLater + 10} s", -1, caughtLater)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theCatchZoneGrowsWithTheGpsError() {
+        assertNull(ZombieChaseEngine().onFix(Runner().fix()).catchZoneM) // no chase yet
+        for ((accuracy, zone) in listOf(4f to 20.0, 8f to 20.0, 10f to 25.0, 14f to 35.0, 30f to 35.0)) {
+            val runner = Runner(accuracyM = accuracy)
+            val engine = startedEngine(runner)
+            assertEquals("${accuracy}m GPS", zone, runner.stand(engine, 1).last().catchZoneM!!, 1e-9)
+        }
+    }
+
+    @Test
     fun aSlowWalkerIsCaughtThreeTimesWithGraceInBetweenAndThenTheChaseIsOver() {
         val runner = Runner()
         val engine = startedEngine(runner)
@@ -82,6 +121,23 @@ class ZombieChaseEngineTest {
 
         val jog = runner.move(engine, 90.0, 10.0, 20)
         assertFalse(jog.last().frozen) // back below 18 km/h for a few seconds
+    }
+
+    @Test
+    fun aGapInTheGpsDoesntMakeAJoggerLookLikeABike() {
+        // Positions without a GPS speed (Wi-Fi), 3 m/s east, then none for 35 s. Before the fix the chase divided the
+        // 105 m by at most 10 s, read 38 km/h, and froze as if the runner were on a bike.
+        val runner = Runner()
+        val engine = startedEngine(runner)
+        fun jog(seconds: Int): ChaseState {
+            val p = ChaseGeo.destination(runner.lat, runner.lon, 90.0, 3.0 * seconds)
+            runner.lat = p.lat
+            runner.lon = p.lon
+            runner.t += seconds * 1000L
+            return engine.onFix(Fix(runner.lat, runner.lon, 8f, null, runner.t))
+        }
+        val states = List(20) { jog(1) } + jog(35) + List(10) { jog(1) }
+        assertTrue(states.none { it.frozen })
     }
 
     @Test
@@ -219,6 +275,8 @@ class ZombieChaseEngineTest {
             seconds++
         }
         assertEquals(ChaseOutcome.Escaped, state.outcome)
+        // A position that still comes in after the win doesn't turn it into a loss.
+        assertEquals(ChaseOutcome.Escaped, runner.stand(engine, 1).single().outcome)
         val left = ChaseGeo.distanceM(runner.lat, runner.lon, safehouse.lat, safehouse.lon)
         assertTrue("reached $left m from the safehouse", left <= 25.0) // the pickup zone: 25 m at 8 m GPS accuracy
         assertEquals(safehouse, state.target) // the safehouse stays where it was put

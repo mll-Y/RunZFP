@@ -471,7 +471,10 @@ class ChaseManager {
   _trackPlayer(fix, dt) {
     const prev = this.lastFix;
     const moved = prev ? distanceM(prev.lat, prev.lon, fix.lat, fix.lon) : 0;
-    const raw = Number.isFinite(fix.speedKmH) ? fix.speedKmH : dt > 0 ? (moved / dt) * 3.6 : 0;
+    // Without a GPS speed: the distance over the real time between the fixes. dt is capped at 10 s, so after a longer
+    // gap it would make a jogger look like a bike and freeze the chase (RunZ bug fix, 8 Dec 2026).
+    const secs = prev ? (fix.t - prev.t) / 1000 : 0;
+    const raw = Number.isFinite(fix.speedKmH) ? fix.speedKmH : secs > 0 ? (moved / secs) * 3.6 : 0;
     this.lastMovedM = moved;
     const old = this.player;
     const speedKmH = old ? 0.5 * old.speedKmH + 0.5 * raw : raw;
@@ -558,8 +561,11 @@ class ChaseManager {
     };
     for (const z of this.zombies) z.update(ctx, dt, emit);
 
-    // FR-07 / NFR-09: a catch = inside the catch zone on consecutive fixes
-    if (!grace) {
+    // FR-07 / NFR-09: a catch = inside the catch zone on consecutive fixes. Not while the zombies hold back from a
+    // runner who stands still: a zombie waiting at HOLD_DIST_M can be inside the widest catch zone (RunZ bug fix, 8 Dec 2026).
+    if (hold) {
+      for (const z of this.zombies) z.touchCount = 0;
+    } else if (!grace) {
       for (const z of this.zombies) {
         if (z.state !== 'AGGRO') { z.touchCount = 0; continue; }
         z.touchCount = z.distTo(pl) <= catchR ? z.touchCount + 1 : 0;

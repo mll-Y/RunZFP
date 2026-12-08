@@ -56,11 +56,17 @@ sealed interface Cue {
  *   after a catch ([graceMs] of running time, Denzel's grace period).
  * - One cue for each catch, each supply, the end of the chase, the GPS signal lost, and the chase freezing. The last
  *   catch gives only the lose cue. A run the runner stops gives no cue.
+ * - The GPS signal lost cue comes once the signal has been gone for [SIGNAL_LOST_AFTER_MS]. When the GPS moves the
+ *   runner to a new spot after a jump, it says lost and back at once, so the jump isn't counted as distance; that
+ *   isn't a lost signal and gives no cue.
  *
  * @param graceMs how long the zombies back off after a catch, in milliseconds of running time.
  */
 class RunCues(private val graceMs: Long) {
     private var last = RunSnapshot()
+
+    /** When ([onSnapshot]'s clock) the GPS signal went while the run was going, until the cue for it is played. */
+    private var signalLostAtMs: Long? = null
     private var lastBeepAtMs: Long? = null
     private var quietUntilActiveMs = 0L
 
@@ -68,7 +74,10 @@ class RunCues(private val graceMs: Long) {
     var closeness: Closeness? = null
         private set
 
-    /** The cues for this change in the run, in the order to play them. [nowMs] is the phone's clock. */
+    /**
+     * The cues for this change in the run, the most important first. The phone plays one sound and one vibration at a
+     * time, so RunService plays only the first. [nowMs] is the phone's clock.
+     */
     fun onSnapshot(now: RunSnapshot, nowMs: Long): List<Cue> {
         val before = last
         last = now
@@ -88,20 +97,32 @@ class RunCues(private val graceMs: Long) {
                 if (chase.frozen && was?.frozen != true) cues += Cue.Frozen
             }
         }
-        if (now.gpsLost && !before.gpsLost && before.state == RunState.Running) cues += Cue.SignalLost
+        if (now.gpsLost && !before.gpsLost && before.state == RunState.Running) signalLostAtMs = nowMs
+        if (!now.gpsLost) signalLostAtMs = null
         closeness = closenessIn(now)
         // A beep right after another cue would step on it, so the next beep waits its usual time.
         if (cues.isNotEmpty()) lastBeepAtMs = nowMs
         return cues
     }
 
-    /** A closeness beep when one is due at [nowMs], or null. */
-    fun heartbeat(nowMs: Long): Cue.Beep? {
+    /** The GPS signal lost cue once the signal has been gone long enough, or else a closeness beep when one is due. */
+    fun heartbeat(nowMs: Long): Cue? {
+        val lostAt = signalLostAtMs
+        if (lostAt != null && nowMs - lostAt >= SIGNAL_LOST_AFTER_MS) {
+            signalLostAtMs = null
+            lastBeepAtMs = nowMs
+            return Cue.SignalLost
+        }
         val now = closeness ?: return null
         val beepedAt = lastBeepAtMs
         if (beepedAt != null && nowMs - beepedAt < now.everyMs) return null
         lastBeepAtMs = nowMs
         return Cue.Beep(now)
+    }
+
+    companion object {
+        /** How long the GPS signal has to be gone before its cue plays. */
+        const val SIGNAL_LOST_AFTER_MS = 2_000L
     }
 
     private fun closenessIn(s: RunSnapshot): Closeness? {

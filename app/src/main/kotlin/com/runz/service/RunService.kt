@@ -101,7 +101,8 @@ class RunService : Service() {
         cuePlayer = player
         scope.launch {
             controller.snapshot.collect { snapshot ->
-                cues.onSnapshot(snapshot, SystemClock.elapsedRealtime()).forEach(player::play)
+                // One at a time: a second tone or vibration would cut the first one off, so the most important plays.
+                cues.onSnapshot(snapshot, SystemClock.elapsedRealtime()).firstOrNull()?.let(player::play)
             }
         }
         scope.launch {

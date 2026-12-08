@@ -5,6 +5,7 @@ import com.runz.core.ChaseOutcome
 import com.runz.core.ChaseState
 import com.runz.core.Difficulty
 import com.runz.core.Fix
+import com.runz.core.GameMode
 import com.runz.core.Geo
 import com.runz.core.LocationEvent
 import com.runz.core.LocationSource
@@ -184,5 +185,43 @@ class RunRulesTest {
         assertEquals(RunState.Running, shown.state) // frozen isn't paused: the run goes on
         assertEquals(5_000L, shown.activeMs)
         assertEquals(15.0, shown.distanceM, 0.1)
+    }
+
+    @Test
+    fun theScreenSaysCaughtForThreeSecondsOfRunningNotOnlyForOnePosition() = runTest {
+        // The chase says "caught" only on the position where it happened, about a second.
+        val run = startRun(ScriptedChase { n -> calm.copy(caught = n == 5, livesLeft = if (n >= 5) 2 else 3) })
+        val shown = { run.controller.snapshot.value }
+
+        sendFixes(run, 0..4)
+        assertFalse(shown().caughtRecently())
+        sendFixes(run, 5..5)
+        assertEquals(5_000L, shown().lastCatchAtMs)
+        assertTrue(shown().caughtRecently())
+        sendFixes(run, 6..7)
+        assertTrue(shown().caughtRecently()) // still, 2 s of running later
+        sendFixes(run, 8..8)
+        assertFalse(shown().caughtRecently()) // 3 s later it's gone
+        assertEquals(2, shown().chase!!.livesLeft)
+    }
+
+    @Test
+    fun theRunKeepsItsOwnGameModeAndDifficultyUntilReset() = runTest {
+        // The run screen and "play again" go by these, not by what Home last had chosen: Home's choice is gone when
+        // the app is opened again while the run goes on.
+        val controller = RunController(
+            ManualSource(), ScriptedChase { calm }, InMemoryRunRepository(), backgroundScope,
+            difficulty = Difficulty.Hard, gameMode = GameMode.SupplyRun,
+        )
+        assertNull(controller.snapshot.value.gameMode)
+        controller.start()
+        runCurrent()
+        assertEquals(GameMode.SupplyRun, controller.snapshot.value.gameMode)
+        assertEquals(Difficulty.Hard, controller.snapshot.value.difficulty)
+        controller.stop()
+        assertEquals(Difficulty.Hard, controller.snapshot.value.difficulty) // the summary's "play again" needs it
+        controller.reset()
+        assertNull(controller.snapshot.value.gameMode)
+        assertNull(controller.snapshot.value.difficulty)
     }
 }

@@ -28,6 +28,15 @@ object ChaseModelText {
         for ((tactic, s) in model.tactics) appendLine("tactic ${tactic.name} ${s.wins} ${s.losses}")
     }
 
+    /**
+     * A tactic's count. The picker halves its counts once they pass 100, so a much bigger one (or a negative one)
+     * means a damaged file. The picker draws that many random numbers each time a zombie starts a chase, so a huge
+     * count would hang the app.
+     */
+    private fun count(text: String): Int = text.toInt().also { require(it in 0..MAX_TACTIC_COUNT) }
+
+    private const val MAX_TACTIC_COUNT = 10_000
+
     /** Null when the text isn't a chase model, for example a broken file. The next chase then starts fresh. */
     fun read(text: String): ChaseModel? = try {
         val lines = text.lines().filter { it.isNotBlank() }
@@ -44,7 +53,7 @@ object ChaseModelText {
                 "lat0" -> lat0 = parts[1].toDouble()
                 "cell" -> cells[parts[1]] = parts.drop(2).map(String::toInt).also { require(it.size == 8) }
                 "cell2" -> cells2[parts[1]] = parts.drop(2).map(String::toInt).also { require(it.size == 8) }
-                "tactic" -> tactics[Tactic.valueOf(parts[1])] = TacticStats(parts[2].toInt(), parts[3].toInt())
+                "tactic" -> tactics[Tactic.valueOf(parts[1])] = TacticStats(count(parts[2]), count(parts[3]))
                 else -> throw IllegalArgumentException("unknown line")
             }
         }

@@ -1,6 +1,10 @@
 package com.runz.data
 
 import com.runz.core.RunSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -90,5 +94,63 @@ class HttpRunRepositoryTest {
         val sent = Json.parse(HttpRunRepository.payload(RunSummary(startedAtMs = 0, durationS = 30, distanceM = 0.0, escaped = false, zombiesEscaped = 0))) as Map<*, *>
         assertEquals(0.0, sent["avgPaceSecondsPerKm"])
         assertEquals("1970-01-01T00:00:00Z", sent["startedAt"])
+    }
+
+    private fun run(id: String) =
+        RunSummary(runId = id, startedAtMs = 0, durationS = 60, distanceM = 200.0, escaped = false, zombiesEscaped = 0)
+
+    @Test
+    fun aDeleteTheServerCouldntDoIsTriedAgainUntilItIsConfirmed() = runTest {
+        // Ellia's rule (AT-10, AT-11): turning history off deletes the runs on the server too. Before, a delete that
+        // failed (no internet, a server error) was forgotten, and the run stayed on the server.
+        var deletes = 0
+        FakeServer(201, statusFor = { if (it.method == "DELETE") (if (++deletes == 1) 503 else 204) else 201 }).use { server ->
+            val repository = HttpRunRepository(testRef, baseUrl = server.baseUrl)
+            repository.save(run("r1"))
+
+            repository.deleteAll() // the first try fails, the next one works
+
+            assertTrue(repository.all().isEmpty()) // gone from the phone's history at once
+            assertEquals(listOf("DELETE /api/v1/runs/r1", "DELETE /api/v1/runs/r1"), server.requests.filter { it.method == "DELETE" }.map { "${it.method} ${it.pathAndQuery}" })
+            repository.deleteAll()
+            assertEquals(2, deletes) // confirmed, so not sent again
+        }
+    }
+
+    @Test
+    fun aDeleteWithoutInternetIsRememberedForTheNextOne() = runTest {
+        var online = false
+        FakeServer(201, statusFor = { if (it.method == "DELETE" && !online) 503 else 204 }).use { server ->
+            val repository = HttpRunRepository(testRef, baseUrl = server.baseUrl)
+            repository.save(run("r1"))
+            repository.deleteAll() // fails on every try
+            assertTrue(repository.all().isEmpty())
+
+            online = true
+            repository.delete("r2") // the next delete sends the one still waiting too
+            val sent = server.requests.filter { it.method == "DELETE" }.map { it.pathAndQuery }
+            assertEquals(HttpRunRepository.RETRY_WAITS_MS.size, sent.count { it == "/api/v1/runs/r1" } - 1)
+            assertEquals(listOf("/api/v1/runs/r1", "/api/v1/runs/r2"), sent.takeLast(2))
+        }
+    }
+
+    @Test
+    fun aDeleteNeverOvertakesTheUploadOfTheSameRun() = runBlocking {
+        // The run is still being uploaded on a slow network when the runner turns history off. Before, the delete went
+        // out at the same time, found nothing yet (404, taken as done), and the upload then left the run on the server.
+        FakeServer(
+            201,
+            statusFor = { if (it.method == "DELETE") 204 else 201 },
+            slowMs = { if (it.method == "POST") 500L else 0L },
+        ).use { server ->
+            val repository = HttpRunRepository(testRef, baseUrl = server.baseUrl)
+            val upload = async(Dispatchers.Default) { repository.save(run("r1")) }
+            while (server.requests.none { it.method == "POST" }) delay(5)
+
+            repository.deleteAll()
+            upload.await()
+
+            assertEquals(listOf("POST /api/v1/runs", "DELETE /api/v1/runs/r1"), server.answered.toList())
+        }
     }
 }

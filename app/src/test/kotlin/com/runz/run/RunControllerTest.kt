@@ -32,6 +32,7 @@ class RunControllerTest {
         repository = repository,
         scope = scope,
         clock = { 1_000L },
+        wallClock = { 1_000L },
     )
 
     @Test

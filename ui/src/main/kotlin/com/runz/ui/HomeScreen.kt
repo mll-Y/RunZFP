@@ -50,6 +50,7 @@ import com.runz.core.GameMode
  *  preview), the box shows its placeholder.
  * @param onRetryScoreboard loads the board again after it couldn't be loaded.
  * @param scoreboardMode the game mode [scoreboard] is for. The box says so, and what its scores count.
+ * @param gameMode the game mode chosen last (a card or the Create Game dropdown). CREATE GAME opens on it.
  */
 @Composable
 fun HomeScreen(
@@ -61,12 +62,15 @@ fun HomeScreen(
     scoreboard: Scoreboard? = null,
     onRetryScoreboard: () -> Unit = {},
     scoreboardMode: GameMode? = null,
+    gameMode: GameMode = GameMode.Endless,
 ) {
     val cardDark = Color(0xFF1E2229)
     val customBackground = Color(0xFF151515)
     val customRed = Color(0xFF800202)
     var showCreateDialog by remember { mutableStateOf(false) }
-    var selectedGamemode by remember { mutableStateOf("Survival") }
+    // The game mode the app has chosen (the scoreboard shows the same one), so CREATE GAME opens on it, also after a
+    // run or a cancelled dialog.
+    var selectedGamemode by remember(gameMode) { mutableStateOf(gamemodeName(gameMode)) }
 
     // Root column with space-between layout
     Column(

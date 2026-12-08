@@ -53,7 +53,21 @@ data class RunSnapshot(
      * "You Died" (Rafiq, 7 Dec 2026). False when the chase ended the run.
      */
     val stoppedByRunner: Boolean = false,
+    /**
+     * The game mode and difficulty this run was started with. The run screen shows its own goal from these, so it
+     * still shows the right one when the app is opened again while the run goes on. Null when there is no run.
+     */
+    val gameMode: GameMode? = null,
+    val difficulty: Difficulty? = null,
+    /** The running time ([activeMs]) when a zombie last caught the runner, or null if none has yet. */
+    val lastCatchAtMs: Long? = null,
 )
+
+/** How long the run screen says the runner was caught, in running time: long enough to notice in a glance. */
+const val CAUGHT_SHOWN_MS = 3_000L
+
+/** True for [CAUGHT_SHOWN_MS] of running time after a zombie caught the runner. */
+fun RunSnapshot.caughtRecently(): Boolean = lastCatchAtMs?.let { activeMs - it < CAUGHT_SHOWN_MS } ?: false
 
 /**
  * One run from start to summary: fixes come in from the LocationSource, go through the ChaseEngine,
@@ -75,6 +89,9 @@ data class RunSnapshot(
  * @param saveScope where the summary is saved at the end. RunSession passes one that lives as long as the app,
  *  so ending RunService right after the run finishes can't cut the save off.
  * @param onFinished gets the summary once, when the run ends.
+ * @param clock a steady clock in milliseconds that the shown run time ticks by. Not the time of day: the phone's time
+ *  can be set forward or back during a run (a network time update, or by hand), and the run time must not jump.
+ * @param wallClock the time of day, for when the run started ([RunSummary.startedAtMs]).
  */
 class RunController(
     private val source: LocationSource,
@@ -83,9 +100,10 @@ class RunController(
     private val scope: CoroutineScope,
     private val difficulty: Difficulty = Difficulty.Normal,
     private val gameMode: GameMode = GameMode.Endless,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val saveScope: CoroutineScope = scope,
     private val onFinished: (RunSummary) -> Unit = {},
+    private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
     private val _snapshot = MutableStateFlow(RunSnapshot())
     val snapshot: StateFlow<RunSnapshot> = _snapshot.asStateFlow()
@@ -110,13 +128,13 @@ class RunController(
 
     fun start(): Boolean {
         if (!allowed(RunCommand.Start)) return false
-        startedAtMs = clock()
+        startedAtMs = wallClock()
         chaseStarted = false
         everCaught = false
         lastCounted = null
         countedMs = 0L
         lastCountedAt = null
-        _snapshot.value = RunSnapshot(state = RunState.Running)
+        _snapshot.value = RunSnapshot(state = RunState.Running, gameMode = gameMode, difficulty = difficulty)
         listening = scope.launch { source.events.collect { onEvent(it) } }
         ticking = scope.launch {
             while (isActive) {
@@ -230,13 +248,15 @@ class RunController(
         val addedMs = previous?.let { (fix.timeMs - it.timeMs).coerceAtLeast(0) } ?: 0L
         countedMs += addedMs
         if (!chaseState.frozen) lastCountedAt = clock()
+        // The clock may already have ticked past this position's time. It never goes backwards.
+        val activeMs = maxOf(current.activeMs, countedMs)
         _snapshot.value = current.copy(
             runner = fix,
             route = current.route + fix,
             chase = chaseState,
             distanceM = current.distanceM + addedM,
-            // The clock may already have ticked past this position's time. It never goes backwards.
-            activeMs = maxOf(current.activeMs, countedMs),
+            activeMs = activeMs,
+            lastCatchAtMs = if (chaseState.caught) activeMs else current.lastCatchAtMs,
         )
 
         // The chase is over (the timer ran out, or the last life is gone), so the run ends by itself.
