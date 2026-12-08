@@ -10,7 +10,8 @@ Gradle doesn't build this folder, and nothing in the Android app uses it.
 | `styles.css` | The look: dark background, red accents, layouts for phones and desktops |
 | `app.js` | The phone menu, the download buttons, and the leaderboard |
 | `config.js` | **The settings**: the download link and the leaderboard API |
-| `assets/logo.svg` | The RunZ logo and browser icon |
+| `assets/logo.png` | The RunZ logo (from the app's home screen cover) |
+| `assets/icon.png` | The browser tab icon (the red Z from the same cover) |
 
 ## Preview
 

@@ -10,7 +10,7 @@
   <title>RunZ – Outrun the horde</title>
   <meta name="description" content="RunZ is an Android running game. Go for a real run while zombies close in on your GPS position.">
   <meta name="theme-color" content="#0d0d0f">
-  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,8 +19,7 @@
   <header class="site-header">
     <nav class="nav wrap" aria-label="Main">
       <a class="brand" href="#top" aria-label="RunZ home">
-        <img src="assets/logo.svg" alt="" width="32" height="32">
-        <span>Run<span class="accent">Z</span></span>
+        <img src="assets/logo.png" alt="RunZ" width="90" height="42">
       </a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
         <span class="sr-only">Menu</span>
@@ -130,7 +129,7 @@
           <li class="step">
             <span class="step-num" aria-hidden="true">02</span>
             <h3>Pick a mode</h3>
-            <p>Choose a game mode on the home screen. Endless is ready to play now.</p>
+            <p>Choose a game mode on the home screen. All three are ready to play: Endless, Supply Run and Safehouse.</p>
           </li>
           <li class="step">
             <span class="step-num" aria-hidden="true">03</span>
@@ -182,6 +181,7 @@
           <article class="mode">
             <div class="mode-head">
               <h3>Supply Run</h3>
+              <span class="badge badge-live">Playable now</span>
             </div>
             <p class="mode-tag">Grab every supply. Don't get eaten doing it.</p>
             <ul class="rules">
@@ -195,6 +195,7 @@
           <article class="mode">
             <div class="mode-head">
               <h3>Safehouse</h3>
+              <span class="badge badge-live">Playable now</span>
             </div>
             <p class="mode-tag">One destination. Three lives. Get there.</p>
             <ul class="rules">
@@ -224,21 +225,27 @@
           <h2 id="lb-title">The last ones <span class="accent">standing</span></h2>
           <p>
             Every game mode has its own board, and each runner keeps their best score on it. In Endless, your score is
-            the time you survived. Only your nickname and score appear here, never your route or location.
+            the time you survived. In Supply Run and Safehouse, it's the distance you ran. Only your nickname and score
+            appear here, never your route or location.
           </p>
           <p class="muted">Want to be on the board? Set a leaderboard nickname in the app's Settings. It's optional.</p>
         </div>
 
         <div class="lb-card" aria-live="polite">
+          <div class="lb-tabs" role="tablist" aria-label="Game mode">
+            <button type="button" class="lb-tab" role="tab" aria-selected="true" data-lb-mode="endless">Endless</button>
+            <button type="button" class="lb-tab" role="tab" aria-selected="false" data-lb-mode="supply_run">Supply Run</button>
+            <button type="button" class="lb-tab" role="tab" aria-selected="false" data-lb-mode="safehouse">Safehouse</button>
+          </div>
           <div class="lb-head">
-            <h3>Endless</h3>
+            <h3 data-lb-title>Endless</h3>
             <span class="badge" data-lb-badge>Loading…</span>
           </div>
           <p class="lb-notice" data-lb-notice hidden></p>
           <table class="lb-table" data-lb-table hidden>
             <caption class="sr-only" data-lb-caption>Endless leaderboard</caption>
             <thead>
-              <tr><th scope="col">#</th><th scope="col">Runner</th><th scope="col" class="num">Time survived</th></tr>
+              <tr><th scope="col">#</th><th scope="col">Runner</th><th scope="col" class="num" data-lb-score-head>Time survived</th></tr>
             </thead>
             <tbody data-lb-body></tbody>
           </table>
@@ -340,8 +347,7 @@
     <div class="wrap footer-grid">
       <div>
         <a class="brand" href="#top" aria-label="RunZ home">
-          <img src="assets/logo.svg" alt="" width="28" height="28">
-          <span>Run<span class="accent">Z</span></span>
+          <img src="assets/logo.png" alt="RunZ" width="77" height="36">
         </a>
         <p class="footer-tagline">Stay alive out there.</p>
         <p class="muted">A running game made as a student project. RunZ is a prototype and still in development.</p>
