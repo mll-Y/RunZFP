@@ -117,7 +117,7 @@ fun HomeScreen(
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(4) { index ->
+                    items(3) { index ->
                         val (modeTitle, modeDrawable) = when (index) {
                             0 -> "Endless Survival" to R.drawable.survival_coverart
                             1 -> "Supply Run" to R.drawable.supplyrun_coverart
