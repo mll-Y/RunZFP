@@ -8,6 +8,8 @@
     <!-- NFR-04: a foreground service of type "location" keeps tracking with the screen off (Android 14+ needs both). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- FR-18: the run's cues vibrate. Android grants this without asking the runner. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The map (map/): MapLibre adds INTERNET and ACCESS_NETWORK_STATE, for the map pictures. It also asks for
          ACCESS_WIFI_STATE, which its code doesn't use (checked 17 Nov 2026), so it's removed here: the app asks only
          for what it needs (Ellia's rules). -->

@@ -48,6 +48,11 @@ data class RunSnapshot(
      */
     val route: List<Fix> = emptyList(),
     val summary: RunSummary? = null,
+    /**
+     * The runner tapped Stop, so the chase didn't end: the summary says "Run Stopped", not "You Survived" or
+     * "You Died" (Rafiq, 7 Dec 2026). False when the chase ended the run.
+     */
+    val stoppedByRunner: Boolean = false,
 )
 
 /**
@@ -140,7 +145,7 @@ class RunController(
     fun stop(): Boolean {
         if (!allowed(RunCommand.Stop)) return false
         // Placeholder rule: whether stopping before the timer runs out counts as escaped is Denzel's call. TODO(Denzel)
-        finish(escaped = !everCaught)
+        finish(escaped = !everCaught, stoppedByRunner = true)
         return true
     }
 
@@ -162,7 +167,7 @@ class RunController(
     }
 
     /** Ends the run: location tracking stops (NFR-05), the chase hears it's over, and the summary is made and saved. */
-    private fun finish(escaped: Boolean) {
+    private fun finish(escaped: Boolean, stoppedByRunner: Boolean = false) {
         source.stop()
         listening?.cancel()
         listening = null
@@ -179,7 +184,12 @@ class RunController(
             zombiesEscaped = if (escaped) current.chase?.zombies?.size ?: 0 else 0,
             gameMode = gameMode,
         )
-        _snapshot.value = current.copy(state = RunState.Finished, pausedBy = null, summary = summary)
+        _snapshot.value = current.copy(
+            state = RunState.Finished,
+            pausedBy = null,
+            summary = summary,
+            stoppedByRunner = stoppedByRunner,
+        )
         saveScope.launch { repository.save(summary) }
         onFinished(summary)
     }

@@ -11,19 +11,24 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.runz.RunZApplication
+import com.runz.chase.graceSecondsFor
 import com.runz.core.RunState
 import com.runz.core.GameMode
 import com.runz.core.Difficulty
 import com.runz.run.RunController
+import com.runz.run.RunCues
 import com.runz.run.RunParts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,11 +44,15 @@ import kotlinx.coroutines.launch
  * - Started while the app is on screen (the runner taps Start), so no "all the time" location permission is needed.
  * - The notification permission isn't needed to start it. The app doesn't ask for it, so from Android 13 the
  *   notification doesn't show (docs/decisions.md, "Where a run lives"). Android shows its own location indicator.
+ *
+ * The run's sound and vibration cues (FR-18) play from here too, not from the run screen, because the screen's code
+ * doesn't run while the phone is in a pocket with the screen off.
  */
 class RunService : Service() {
     /** Ends with the service. The location source and the run work in it. */
     private var runScope: CoroutineScope? = null
     private var run: RunController? = null
+    private var cuePlayer: CuePlayer? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -55,14 +64,17 @@ class RunService : Service() {
 
     private fun startRun(intent: Intent?) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val controller = (application as RunZApplication).session.startRun(
+        val app = application as RunZApplication
+        val gameMode = GameMode.entries.getOrNull(intent?.getIntExtra(EXTRA_GAME_MODE, GameMode.Endless.ordinal) ?: GameMode.Endless.ordinal)
+            ?: GameMode.Endless
+        val difficulty = Difficulty.entries.getOrNull(intent?.getIntExtra(EXTRA_DIFFICULTY, Difficulty.Normal.ordinal) ?: Difficulty.Normal.ordinal)
+            ?: Difficulty.Normal
+        val controller = app.session.startRun(
             source = RunParts.locationSource(this, scope),
             chase = RunParts.chaseEngine(this),
             runScope = scope,
-            gameMode = GameMode.entries.getOrNull(intent?.getIntExtra(EXTRA_GAME_MODE, GameMode.Endless.ordinal) ?: GameMode.Endless.ordinal)
-                ?: GameMode.Endless,
-            difficulty = Difficulty.entries.getOrNull(intent?.getIntExtra(EXTRA_DIFFICULTY, Difficulty.Normal.ordinal) ?: Difficulty.Normal.ordinal)
-                ?: Difficulty.Normal,
+            gameMode = gameMode,
+            difficulty = difficulty,
         )
         if (controller == null) { // there is already a run: nothing for this service to do
             scope.cancel()
@@ -71,11 +83,32 @@ class RunService : Service() {
         }
         runScope = scope
         run = controller
+        playCues(scope, controller, RunCues(graceMs = (graceSecondsFor(gameMode, difficulty) * 1000).toLong()), app)
         // NFR-05: when the run ends (Stop), the service ends too.
         scope.launch {
             controller.snapshot.first { it.state == RunState.Finished }
             ServiceCompat.stopForeground(this@RunService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    /**
+     * FR-18: the cues follow the run. Every change in the run can call for a cue (a catch, a supply, the end), and four
+     * times a second the closeness beep is checked, so its rhythm doesn't depend on when positions come in.
+     */
+    private fun playCues(scope: CoroutineScope, controller: RunController, cues: RunCues, app: RunZApplication) {
+        val player = CuePlayer(this, soundOn = { app.cueSettings.sound.value }, vibrationOn = { app.cueSettings.vibration.value })
+        cuePlayer = player
+        scope.launch {
+            controller.snapshot.collect { snapshot ->
+                cues.onSnapshot(snapshot, SystemClock.elapsedRealtime()).forEach(player::play)
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                cues.heartbeat(SystemClock.elapsedRealtime())?.let(player::play)
+                delay(HEARTBEAT_CHECK_MS)
+            }
         }
     }
 
@@ -86,6 +119,8 @@ class RunService : Service() {
         runScope?.cancel()
         run = null
         runScope = null
+        cuePlayer?.release() // after the last cue has played
+        cuePlayer = null
         super.onDestroy()
     }
 
@@ -116,6 +151,7 @@ class RunService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val EXTRA_GAME_MODE = "game_mode"
         private const val EXTRA_DIFFICULTY = "difficulty"
+        private const val HEARTBEAT_CHECK_MS = 250L
 
         /**
          * Starts a run in the background. Without precise location (FR-19) it does nothing and returns false,

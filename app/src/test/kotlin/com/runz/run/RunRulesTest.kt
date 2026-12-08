@@ -87,6 +87,7 @@ class RunRulesTest {
         assertEquals(fixAt(10), shown.runner) // fixes after the end are ignored
         val summary = shown.summary!!
         assertTrue(summary.escaped)
+        assertFalse(shown.stoppedByRunner) // the chase ended it: "You Survived"
         assertEquals(10L, summary.durationS)
         assertFalse(run.source.tracking) // NFR-05: tracking ends with the run
         assertEquals(shown.summary, run.repository.all().single())
@@ -106,8 +107,23 @@ class RunRulesTest {
         val shown = run.controller.snapshot.value
         assertEquals(RunState.Finished, shown.state)
         assertFalse(shown.summary!!.escaped)
+        assertFalse(shown.stoppedByRunner) // the chase ended it: "You Died"
         assertFalse(run.source.tracking)
         assertEquals(1, run.repository.all().size)
+    }
+
+    @Test
+    fun aRunTheRunnerStopsAfterACatchSaysItWasStopped() = runTest {
+        val run = startRun(ScriptedChase { n -> if (n >= 3) calm.copy(caught = n == 3, livesLeft = 2) else calm })
+
+        sendFixes(run, 0..5) // caught once, two lives left
+        assertTrue(run.controller.stop())
+        runCurrent()
+
+        val shown = run.controller.snapshot.value
+        assertEquals(RunState.Finished, shown.state)
+        assertTrue(shown.stoppedByRunner) // "Run Stopped", not "You Died": the runner still had lives
+        assertFalse(run.source.tracking)
     }
 
     @Test

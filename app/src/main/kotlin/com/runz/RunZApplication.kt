@@ -3,6 +3,7 @@ package com.runz
 import android.app.Application
 import com.runz.leaderboard.DisplayNameStore
 import com.runz.leaderboard.ScoreSender
+import com.runz.run.CueSettingsStore
 import com.runz.run.RunParts
 import com.runz.run.RunSession
 import com.runz.core.Leaderboard
@@ -21,6 +22,9 @@ class RunZApplication : Application() {
 
     /** The runner's display name, set in the settings. ScoreSender sends a score only when there is one. */
     val displayNames: DisplayNameStore by lazy { DisplayNameStore(this) }
+
+    /** Whether a run plays sound cues and vibrates (FR-18), set in the settings. RunService reads it at every cue. */
+    val cueSettings: CueSettingsStore by lazy { CueSettingsStore(this) }
 
     /**
      * This install's own reference on Divs's server, sent with the runner's scores and run summaries so each phone
