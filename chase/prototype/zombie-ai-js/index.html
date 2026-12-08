@@ -4,16 +4,103 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RunZ</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     body { font-family: system-ui, sans-serif; margin: 16px; }
+    #map { position: relative; height: min(60vh, 560px); min-height: 320px; margin: 12px 0; }
     pre { background: #f3f3f3; padding: 12px; white-space: pre-wrap; }
     button, select { font-size: 1rem; margin: 2px; }
+    #nav-arrow {
+      display: none;
+      position: absolute;
+      z-index: 1000;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 150px;
+      padding: 8px 12px;
+      border-radius: 18px;
+      background: rgba(20, 20, 20, 0.88);
+      color: white;
+      text-align: center;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    #nav-arrow-icon {
+      display: inline-block;
+      width: 0;
+      height: 0;
+      margin-right: 7px;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-bottom: 18px solid #ffb300;
+      vertical-align: middle;
+      transform-origin: 50% 50%;
+    }
+    .target-direction-marker {
+      border: 0;
+      background: transparent;
+    }
+    .target-direction-icon {
+      width: 28px;
+      height: 28px;
+      border: 3px solid white;
+      border-radius: 50%;
+      background: #ff8f00;
+      color: white;
+      font-size: 22px;
+      line-height: 23px;
+      text-align: center;
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.35);
+    }
+    .supply-marker {
+      border: 0;
+      background: transparent;
+    }
+    .supply-marker-icon {
+      display: flex;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid white;
+      border-radius: 50%;
+      background: #e28b00;
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.4);
+    }
+    .supply-marker-icon.is-collected {
+      background: #777;
+    }
+    .supply-marker-icon svg {
+      width: 23px;
+      height: 23px;
+      fill: none;
+      stroke: white;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.8;
+    }
+    .route-arrow-marker {
+      border: 0;
+      background: transparent;
+    }
+    .route-arrow-icon {
+      color: #ff8f00;
+      font-size: 24px;
+      font-weight: 900;
+      text-shadow:
+        -1px -1px 0 white,
+        1px -1px 0 white,
+        -1px 1px 0 white,
+        1px 1px 0 white;
+      transform-origin: 50% 50%;
+    }
   </style>
 </head>
 <body>
-  <h2>RunZ test page</h2>
+  <h2>RunZ</h2>
   <select id="mode">
-    <option value="DISTANCE">Distance run</option>
+    <option value="SAFEHOUSE">Safehouse</option>
     <option value="ENDLESS">Endless (survive until you're caught)</option>
     <option value="SUPPLY_RUN">Supply run</option>
   </select>
@@ -26,9 +113,15 @@
   <button id="start">Start run (real GPS)</button>
   <button id="sim">Start run (simulated runner)</button>
   <button id="end">End run</button>
+  <div id="map" aria-label="Run map">
+    <div id="nav-arrow" aria-live="polite">
+      <span id="nav-arrow-icon"></span><span id="nav-arrow-text"></span>
+    </div>
+  </div>
   <pre id="out">Pick a mode and difficulty, then press Start.</pre>
 
-  <script src="runz-chase-engine.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="zombiesnew-gamemode.js"></script>
   <script>
     const saved = JSON.parse(localStorage.getItem('runz.model') || 'null');   // predictor + tactic bandit from earlier runs
     const chase = new ChaseManager({ model: saved });
@@ -36,6 +129,20 @@
     fetch('qtable.json').then(r => (r.ok ? r.json() : null)).then(t => { if (t) chase.setQPolicy(t); }).catch(() => {});
     let running = false, watchId = null, simTimer = null, lastSnap = null;
     let feed = null;                                 // which feed is allowed to talk to the engine: 'gps' | 'sim' | null
+    const map = L.map('map').setView([51.4416, 5.4697], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+    let playerMarker = null, targetMarker = null, warehouseMarker = null, targetRoute = null, mapFitted = false;
+    let routeRequest = null, routeTargetKey = null, currentRoutePoints = [];
+    const checkpointMarkers = new Map();
+    const routeArrowMarkers = [];
+    const zombieMarkers = new Map();
+    let zombieAnimationFrame = null;
+    const navArrow = document.getElementById('nav-arrow');
+    const navArrowIcon = document.getElementById('nav-arrow-icon');
+    const navArrowText = document.getElementById('nav-arrow-text');
 
     // Endless has no difficulty: grey the dropdown out
     const modeSel = document.getElementById('mode'), diffSel = document.getElementById('difficulty');
@@ -45,8 +152,265 @@
 
     const compass = (deg) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
 
+    function clearRouteArrows() {
+      routeArrowMarkers.forEach(marker => map.removeLayer(marker));
+      routeArrowMarkers.length = 0;
+    }
+
+    function routePointBearing(pointA, pointB) {
+      const lat1 = pointA[0] * Math.PI / 180;
+      const lat2 = pointB[0] * Math.PI / 180;
+      const lonDiff = (pointB[1] - pointA[1]) * Math.PI / 180;
+      const y = Math.sin(lonDiff) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(lonDiff);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
+    function drawRouteArrows(routePoints) {
+      clearRouteArrows();
+      if (!routePoints || routePoints.length < 2) return;
+
+      [0.25, 0.5, 0.75].forEach(ratio => {
+        const index = Math.min(routePoints.length - 2, Math.max(1, Math.round((routePoints.length - 1) * ratio)));
+        const point = routePoints[index];
+        const next = routePoints[Math.min(index + 1, routePoints.length - 1)];
+        const bearing = routePointBearing(point, next);
+        const icon = L.divIcon({
+          className: 'route-arrow-marker',
+          html: `<div class="route-arrow-icon" style="transform: rotate(${bearing - 90}deg)">&#10140;</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+        routeArrowMarkers.push(L.marker(point, { icon, interactive: false }).addTo(map));
+      });
+    }
+
+    async function fetchRoadRoute(from, to, signal) {
+      const fromLonLat = `${from[1]},${from[0]}`;
+      const toLonLat = `${to[1]},${to[0]}`;
+
+      for (const profile of ['foot', 'driving']) {
+        try {
+          const response = await fetch(
+            `https://router.project-osrm.org/route/v1/${profile}/${fromLonLat};${toLonLat}?overview=full&geometries=geojson`,
+            { signal }
+          );
+          if (!response.ok) continue;
+          const data = await response.json();
+          if (data.code === 'Ok' && data.routes && data.routes[0]) {
+            const points = data.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+            if (points.length > 1) return points;
+          }
+        } catch (_) {
+          // Try the next routing profile, then use the straight-line fallback.
+        }
+      }
+      return [from, to];
+    }
+
+    function animateZombieMarkers(now) {
+      zombieAnimationFrame = null;
+      if (!running) return;
+
+      for (const entry of zombieMarkers.values()) {
+        if (entry.duration <= 0) continue;
+        const progress = Math.min(1, (now - entry.startedAt) / entry.duration);
+        const lat = entry.from[0] + (entry.to[0] - entry.from[0]) * progress;
+        const lon = entry.from[1] + (entry.to[1] - entry.from[1]) * progress;
+        entry.marker.setLatLng([lat, lon]);
+        if (progress === 1) entry.duration = 0;
+      }
+
+      zombieAnimationFrame = requestAnimationFrame(animateZombieMarkers);
+    }
+
+    function startZombieAnimation() {
+      if (zombieAnimationFrame === null) {
+        zombieAnimationFrame = requestAnimationFrame(animateZombieMarkers);
+      }
+    }
+
+    function updateMap(s) {
+      if (s.player) {
+        const point = [s.player.lat, s.player.lon];
+        if (!playerMarker) playerMarker = L.circleMarker(point, { radius: 7, color: '#1261a0', fillOpacity: 1 }).addTo(map).bindTooltip('You');
+        else playerMarker.setLatLng(point);
+      }
+
+      const activeZombieIds = new Set();
+      (s.zombies || []).forEach(zombie => {
+        activeZombieIds.add(zombie.id);
+        const point = [zombie.lat, zombie.lon];
+        const color = zombie.state === 'AGGRO' ? '#d32f2f'
+          : zombie.state === 'SEARCH' ? '#f57c00'
+          : '#4a4a4a';
+        let entry = zombieMarkers.get(zombie.id);
+        if (!entry) {
+          const marker = L.circleMarker(point, {
+            radius: 7,
+            color,
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 0.9,
+          }).addTo(map);
+          marker.bindTooltip(
+            `Zombie #${zombie.id}<br>${zombie.state}${zombie.tactic ? ` - ${zombie.tactic}` : ''}<br>${zombie.distM.toFixed(0)} m`
+          );
+          entry = {
+            marker,
+            from: point,
+            to: point,
+            startedAt: performance.now(),
+            updatedAt: performance.now(),
+            duration: 0,
+          };
+          zombieMarkers.set(zombie.id, entry);
+        } else {
+          const now = performance.now();
+          const displayed = entry.marker.getLatLng();
+          entry.from = [displayed.lat, displayed.lng];
+          entry.to = point;
+          entry.startedAt = now;
+          entry.duration = Math.max(250, Math.min(2000, now - entry.updatedAt));
+          entry.updatedAt = now;
+          entry.marker.setStyle({ color, fillColor: color });
+          entry.marker.setTooltipContent(
+            `Zombie #${zombie.id}<br>${zombie.state}${zombie.tactic ? ` - ${zombie.tactic}` : ''}<br>${zombie.distM.toFixed(0)} m`
+          );
+        }
+      });
+      for (const [id, marker] of zombieMarkers) {
+        if (!activeZombieIds.has(id)) {
+          map.removeLayer(marker.marker);
+          zombieMarkers.delete(id);
+        }
+      }
+
+      const activeTarget = s.target;
+      if (activeTarget) {
+        const point = [s.target.lat, s.target.lon];
+        if (!targetMarker) {
+          if (s.gameMode === 'SUPPLY_RUN') {
+            const icon = L.divIcon({
+              className: 'target-direction-marker',
+              html: '<div class="target-direction-icon">&#8593;</div>',
+              iconSize: [28, 28],
+              iconAnchor: [14, 14],
+            });
+            targetMarker = L.marker(point, { icon }).addTo(map);
+          } else {
+            targetMarker = L.circleMarker(point, { radius: 9, color: '#c62828', fillOpacity: 0.9 }).addTo(map);
+          }
+        } else {
+          targetMarker.setLatLng(point);
+        }
+        targetMarker.bindTooltip(s.target.name);
+        if (s.gameMode === 'SUPPLY_RUN') {
+          const iconElement = targetMarker.getElement();
+          if (iconElement) {
+            const arrowElement = iconElement.querySelector('.target-direction-icon');
+            if (arrowElement) arrowElement.style.transform = `rotate(${s.target.bearingDeg}deg)`;
+          }
+        }
+      } else if (targetMarker) {
+        map.removeLayer(targetMarker);
+        targetMarker = null;
+      }
+
+      if (s.gameMode === 'SUPPLY_RUN' && s.target && s.player) {
+        const from = [s.player.lat, s.player.lon];
+        const to = [s.target.lat, s.target.lon];
+        const targetKey = `${to[0].toFixed(6)},${to[1].toFixed(6)}`;
+
+        if (!targetRoute) {
+          targetRoute = L.polyline([from, to], {
+            color: '#ff8f00',
+            weight: 4,
+            opacity: 0.9,
+            dashArray: '10, 10',
+          }).addTo(map);
+        } else {
+          targetRoute.setLatLngs([from, to]);
+        }
+
+        if (routeTargetKey !== targetKey) {
+          routeTargetKey = targetKey;
+          if (routeRequest) routeRequest.abort();
+          routeRequest = new AbortController();
+          const requestKey = routeTargetKey;
+          fetchRoadRoute(from, to, routeRequest.signal).then(routePoints => {
+            if (requestKey !== routeTargetKey) return;
+            currentRoutePoints = routePoints;
+            targetRoute.setLatLngs(routePoints);
+            drawRouteArrows(routePoints);
+          });
+        } else if (targetRoute && currentRoutePoints.length > 1) {
+          currentRoutePoints = [from, ...currentRoutePoints.slice(1)];
+          targetRoute.setLatLngs(currentRoutePoints);
+          drawRouteArrows(currentRoutePoints);
+        }
+        navArrow.style.display = 'block';
+        navArrowIcon.style.transform = `rotate(${s.target.bearingDeg}deg)`;
+        navArrowText.textContent = `${s.target.name} - ${s.target.distM.toFixed(0)} m ${compass(s.target.bearingDeg)}`;
+      } else {
+        if (targetRoute) {
+          map.removeLayer(targetRoute);
+          targetRoute = null;
+        }
+        clearRouteArrows();
+        currentRoutePoints = [];
+        routeTargetKey = null;
+        navArrow.style.display = 'none';
+      }
+
+      const supplies = s.supplies || [];
+      supplies.forEach((supply, i) => {
+        const point = [supply.lat, supply.lon];
+        const icon = L.divIcon({
+          className: 'supply-marker',
+          html: `<div class="supply-marker-icon${supply.collected ? ' is-collected' : ''}" role="img" aria-label="${supply.collected ? 'Collected' : 'Uncollected'} supply"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 10 11-6 11 6-11 6-11-6Zm0 0v13l11 6 11-6V10M16 16v13m-5-16v7m10-7v7" /></svg></div>`,
+          iconSize: [38, 38],
+          iconAnchor: [19, 19],
+        });
+        let marker = checkpointMarkers.get(i);
+        if (!marker) {
+          marker = L.marker(point, { icon }).addTo(map);
+          marker.bindTooltip(supply.name);
+          checkpointMarkers.set(i, marker);
+        } else {
+          marker.setLatLng(point);
+          marker.setIcon(icon);
+        }
+      });
+      for (const [i, marker] of checkpointMarkers) {
+        if (i >= supplies.length) {
+          map.removeLayer(marker);
+          checkpointMarkers.delete(i);
+        }
+      }
+
+      if (s.warehouse) {
+        const point = [s.warehouse.lat, s.warehouse.lon];
+        if (!warehouseMarker) warehouseMarker = L.circleMarker(point, { radius: 9, color: '#6a1b9a', fillOpacity: 0.9 }).addTo(map).bindTooltip('Safehouse');
+        else warehouseMarker.setLatLng(point);
+      } else if (warehouseMarker) {
+        map.removeLayer(warehouseMarker);
+        warehouseMarker = null;
+      }
+
+      if (!mapFitted && s.player) {
+        const points = [s.player, ...(s.supplies || []).map(c => c), ...(s.warehouse ? [s.warehouse] : []),
+          ...(activeTarget ? [s.target] : []), ...(s.zombies || [])].map(p => [p.lat, p.lon]);
+        if (points.length > 1) map.fitBounds(points, { padding: [30, 30], maxZoom: 15 });
+        else map.setView([s.player.lat, s.player.lon], 15);
+        mapFitted = true;
+      }
+    }
+
     function show(s) {
       lastSnap = s;
+      updateMap(s);
       let text = `${s.objective}\n` +
         `Feed: ${feed} | Status: ${s.mode} | Lives: ${s.lives} | Prediction: ${s.predictionSource}\n`;
       if (s.mode === 'GPS_WEAK') text += '\nGPS accuracy is worse than 40 m (normal on a laptop). Use the simulated runner here, or test real GPS on a phone.\n';
@@ -86,8 +450,22 @@
     function begin() {
       stopFeeds();                                   // never run two feeds at once
       lastSnap = null;
+      mapFitted = false;
+      if (playerMarker) { map.removeLayer(playerMarker); playerMarker = null; }
+      if (targetMarker) { map.removeLayer(targetMarker); targetMarker = null; }
+      if (warehouseMarker) { map.removeLayer(warehouseMarker); warehouseMarker = null; }
+      if (targetRoute) { map.removeLayer(targetRoute); targetRoute = null; }
+      clearRouteArrows();
+      currentRoutePoints = [];
+      routeTargetKey = null;
+      navArrow.style.display = 'none';
+      for (const entry of zombieMarkers.values()) map.removeLayer(entry.marker);
+      zombieMarkers.clear();
+      for (const marker of checkpointMarkers.values()) map.removeLayer(marker);
+      checkpointMarkers.clear();
       chase.start(document.getElementById('difficulty').value, document.getElementById('mode').value);
       running = true;
+      startZombieAnimation();
     }
 
     // real GPS
@@ -106,7 +484,7 @@
     };
 
     // simulated runner: ~10 km/h, one fix per 2 s of game time.
-    // In supply run it walks toward the current target, otherwise it runs east.
+    // In Safehouse and Supply Run it walks toward the current target, otherwise it runs east.
     document.getElementById('sim').onclick = () => {
       begin();
       feed = 'sim';

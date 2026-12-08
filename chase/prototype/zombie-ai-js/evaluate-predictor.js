@@ -5,7 +5,7 @@
  * We train on n earlier runs and test on 5 NEW runs: "within 45 degrees, is the next 10 m step predicted right?"
  * Compared against: random guess, "keep going straight", order 1 (cell only), order 2 (cell + arrival heading).
  */
-const { PathPredictor, destination } = require('./runz-chase-engine');
+const { PathPredictor, destination } = require('./zombiesnew-gamemode');
 const mulberry = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ORIGIN = { lat: 51.4416, lon: 5.4697 };
 const ROUTES = [
