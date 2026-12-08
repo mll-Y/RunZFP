@@ -34,6 +34,11 @@ const SAFE = {
   RETREAT_DIST_M: 80,
   LIVES: 3,
   FAR_DESPAWN_M: 400,       // zombies this far behind are removed (new ones keep coming from other sides)
+<<<<<<< HEAD
+=======
+  CHECKPOINT_MIN_M: 150,    // generated checkpoints: distance from the start
+  CHECKPOINT_MAX_M: 400,
+>>>>>>> d90e37f2f5709cfba3ddf0926e3ecda50edbfeda
   WAREHOUSE_MIN_M: 300,     // warehouse is placed this far from where the last supply was taken
   WAREHOUSE_MAX_M: 600,
   PICKUP_MIN_M: 25,         // pickup radius = 2.5 x GPS accuracy, clamped to this range
@@ -46,7 +51,11 @@ const DIFFICULTY = {
   MEDIUM: { surviveS: 1200, goalM: 300, supplyDistanceM: 2000, graceS: 20, baseKmH: 10, maxKmH: 16, boostPer100m: 4, aggroM: 80,  loseMarginM: 20, searchS: 20, startZombies: 3, openingBonus: 1, maxZombies: 20, spawnEveryS: 30, lookaheadS: 8, minConfidence: 0.45 },
   HARD:   { surviveS: 1800, goalM: 300, supplyDistanceM: 5000, graceS: 5,  baseKmH: 12, maxKmH: 20, boostPer100m: 6, aggroM: 130, loseMarginM: 20, searchS: 30, startZombies: 4, openingBonus: 1, maxZombies: 30, spawnEveryS: 15, lookaheadS: 15, minConfidence: 0.3 },
 };
+<<<<<<< HEAD
 const SUPPLY_COUNT_MAX = { EASY: 5, MEDIUM: 5, HARD: 5 };
+=======
+const SUPPLY_COUNT_MAX = { EASY: 3, MEDIUM: 5, HARD: 10 };
+>>>>>>> d90e37f2f5709cfba3ddf0926e3ecda50edbfeda
 
 // Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
 const ENDLESS_CONFIG = { graceS: 60, baseKmH: 10, maxKmH: 18, boostPer100m: 4, aggroM: 30, loseMarginM: 25, searchS: 20,
@@ -409,7 +418,10 @@ class ChaseManager {
     this.sectorBag = []; this.lastSector = -1;
     this.path = null; this.jump = null;
     this.gameMode = gameMode;
+<<<<<<< HEAD
     this.safehouseTarget = null;
+=======
+>>>>>>> d90e37f2f5709cfba3ddf0926e3ecda50edbfeda
     const maxSupplies = SUPPLY_COUNT_MAX[difficulty];
     const requestedSupplies = opts.supplyCount == null ? maxSupplies : Number(opts.supplyCount);
     if (gameMode === 'SUPPLY_RUN' && (!Number.isInteger(requestedSupplies) || requestedSupplies < 1)) {
@@ -592,12 +604,21 @@ class ChaseManager {
   // Supply run: take all supplies (any order) -> warehouse is revealed -> reach it to win.
   _supplyProgress(emit) {
     const pl = this.player;
+<<<<<<< HEAD
     if (!this.checkpoints) { // place checkpoints evenly around the start at the selected difficulty's distance
+=======
+    if (!this.checkpoints) { // spread checkpoints in different directions around the start
+>>>>>>> d90e37f2f5709cfba3ddf0926e3ecda50edbfeda
       const offset = this.rng() * 360;
       this.checkpoints = [];
       for (let i = 0; i < this.supplyCount; i++) {
         const bearing = norm360(offset + i * (360 / this.supplyCount) + (this.rng() - 0.5) * 40);
+<<<<<<< HEAD
         const p = destination(pl.lat, pl.lon, bearing, this.cfg.supplyDistanceM);
+=======
+        const dist = SAFE.CHECKPOINT_MIN_M + this.rng() * (SAFE.CHECKPOINT_MAX_M - SAFE.CHECKPOINT_MIN_M);
+        const p = destination(pl.lat, pl.lon, bearing, dist);
+>>>>>>> d90e37f2f5709cfba3ddf0926e3ecda50edbfeda
         this.checkpoints.push({ lat: p.lat, lon: p.lon, name: `Supply ${i + 1}`, collected: false });
       }
       emit('checkpoints-ready', { count: this.checkpoints.length });

@@ -1,6 +1,6 @@
 'use strict';
 // Run:  node test-difficulties.js
-const { ChaseManager, PathPredictor, destination, DIFFICULTY } = require('./runz-chase-engine');
+const { ChaseManager, PathPredictor, destination, DIFFICULTY, SAFE } = require('./zombiesnew-gamemode');
 
 const mulberry = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -15,6 +15,36 @@ function loopFixes() {
     }
   }
   return fixes;
+}
+
+for (const level of Object.keys(DIFFICULTY)) {
+  const rng = mulberry(42);
+  const chase = new ChaseManager({ predictor: new PathPredictor(rng), rng });
+  chase.start(level);
+  const first = chase.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
+  const spawns = first.events.filter((event) => event.type === 'spawned');
+  const expectedOpeningCount = DIFFICULTY[level].startZombies + DIFFICULTY[level].openingBonus;
+  if (spawns.length !== expectedOpeningCount) {
+    throw new Error(`${level}: expected ${expectedOpeningCount} opening zombies, got ${spawns.length}`);
+  }
+  for (const spawn of spawns) {
+    if (spawn.distM < SAFE.INITIAL_SPAWN_MIN_M - 1 || spawn.distM > SAFE.INITIAL_SPAWN_MAX_M + 1) {
+      throw new Error(`${level}: opening zombie spawned outside the closer initial range (${spawn.distM} m)`);
+    }
+  }
+}
+
+const regularRng = mulberry(42);
+const regularRun = new ChaseManager({ predictor: new PathPredictor(regularRng), rng: regularRng });
+regularRun.start('EASY');
+regularRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
+regularRun.activeS = DIFFICULTY.EASY.spawnEveryS;
+regularRun.zombies.pop();
+const laterSpawns = regularRun.update({ lat: 51.4416, lon: 5.4697, t: 1000, accuracyM: 8, speedKmH: 0 })
+  .events.filter((event) => event.type === 'spawned');
+if (laterSpawns.length !== 1 || laterSpawns[0].distM < SAFE.MIN_SPAWN_DIST_M - 1 ||
+    laterSpawns[0].distM > SAFE.MAX_SPAWN_DIST_M + 1) {
+  throw new Error('Regular spawns should keep their existing count and distance range');
 }
 
 console.log('Difficulty | grace | zombies spawned | catches | lives left | run over');
