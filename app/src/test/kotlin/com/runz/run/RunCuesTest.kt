@@ -136,11 +136,32 @@ class RunCuesTest {
     @Test
     fun losingTheGpsAndFreezingAreOneCueEach() {
         cues.onSnapshot(run(), 0)
-        assertEquals(listOf(Cue.SignalLost), cues.onSnapshot(run(gpsLost = true, state = RunState.Paused), 1_000))
-        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(gpsLost = true, state = RunState.Paused), 2_000))
-        cues.onSnapshot(run(), 3_000)
-        assertEquals(listOf(Cue.Frozen), cues.onSnapshot(run(frozen = true), 4_000))
-        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(frozen = true), 5_000))
+        // The run first hears the signal is gone, then pauses itself.
+        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(gpsLost = true), 1_000))
+        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(gpsLost = true, state = RunState.Paused), 1_000))
+        assertNull(cues.heartbeat(2_999))
+        assertEquals(Cue.SignalLost, cues.heartbeat(3_000)) // once it's been gone 2 s
+        assertNull(cues.heartbeat(10_000))
+        cues.onSnapshot(run(), 11_000)
+        assertEquals(listOf(Cue.Frozen), cues.onSnapshot(run(frozen = true), 12_000))
+        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(frozen = true), 13_000))
+    }
+
+    @Test
+    fun aGpsJumpIsntALostSignal() {
+        // After a jump the GPS says lost and back at once, so the jump isn't counted as distance.
+        cues.onSnapshot(run(), 0)
+        cues.onSnapshot(run(gpsLost = true), 1_000)
+        cues.onSnapshot(run(gpsLost = true, state = RunState.Paused), 1_000)
+        assertEquals(emptyList<Cue>(), cues.onSnapshot(run(), 1_000))
+        assertNull(cues.heartbeat(5_000))
+    }
+
+    @Test
+    fun aCatchComesFirstWhenASupplyIsTakenOnTheSamePosition() {
+        // The phone plays one cue at a time, and the first one is the one played.
+        cues.onSnapshot(run(), 0)
+        assertEquals(Cue.Caught(2), cues.onSnapshot(run(lives = 2, supplies = 1, activeMs = 1_000), 1_000).first())
     }
 
     @Test

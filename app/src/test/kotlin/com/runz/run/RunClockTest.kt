@@ -137,4 +137,25 @@ class RunClockTest {
         assertEquals(RunState.Finished, run.controller.snapshot.value.state)
         assertEquals(7L, run.controller.snapshot.value.summary!!.durationS)
     }
+
+    @Test
+    fun settingThePhonesTimeDuringARunDoesntMoveTheRunClock() = runTest {
+        // A network time update or the runner setting the time. The run clock ticks by a steady clock; only the
+        // start time is the time of day.
+        var timeOfDay = 1_000_000L
+        val source = ManualSource()
+        val controller = RunController(
+            source, CalmChase(), InMemoryRunRepository(), backgroundScope,
+            clock = { testScheduler.currentTime }, wallClock = { timeOfDay },
+        )
+        controller.start()
+        runCurrent()
+        val run = Run(controller, source)
+        send(run, 0.0)
+        timeOfDay += 3_600_000 // an hour forward
+        wait(2_000)
+        assertEquals(2_000L, run.shownMs)
+        controller.stop()
+        assertEquals(1_000_000L, controller.snapshot.value.summary!!.startedAtMs)
+    }
 }

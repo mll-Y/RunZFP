@@ -28,6 +28,7 @@ import com.runz.map.RunMap
 import com.runz.privacy.canStartRun
 import com.runz.permission.rememberStartWithLocation
 import com.runz.run.RunViewModel
+import com.runz.run.caughtRecently
 import com.runz.run.lastKnownSpot
 import com.runz.run.safehouseLeftM
 import com.runz.run.startSpotIfMapAllowed
@@ -95,9 +96,13 @@ fun RunZApp(
         }
     }
     val startRun = rememberStartWithLocation(onStart = { viewModel.start(selectedMode, selectedDifficulty) })
+    // The run's own game mode and difficulty. The ones chosen on Home are gone when the app is opened again during
+    // a run (the run goes on in RunService), so the run screen and "play again" go by the run's.
+    val runMode = snapshot.gameMode ?: selectedMode
+    val runDifficulty = snapshot.difficulty ?: selectedDifficulty
     // The summary's "play again": the same game mode and difficulty, after the same location check as Start.
     val playAgain = rememberStartWithLocation(
-        onStart = { viewModel.playAgain(snapshot.summary?.gameMode ?: selectedMode, selectedDifficulty) },
+        onStart = { viewModel.playAgain(snapshot.summary?.gameMode ?: runMode, runDifficulty) },
     )
 
     BackHandler(enabled = screen == Screen.Settings && consent.onboardingComplete) { settingsOpen = false }
@@ -125,6 +130,7 @@ fun RunZApp(
                 scoreboard = boardState.toScoreboard(displayName),
                 onRetryScoreboard = { board.show(boardState.mode) },
                 scoreboardMode = boardState.mode,
+                gameMode = selectedMode,
             )
             Screen.Settings -> SettingsScreen(
                 consent = consent,
@@ -167,17 +173,18 @@ fun RunZApp(
                     onStop = viewModel::stop,
                     modifier = modifier,
                     // Berk's HUD shows each game mode's own progress: supplies collected, or the distance left.
-                    gamemode = gamemodeName(selectedMode),
+                    gamemode = gamemodeName(runMode),
                     suppliesCollected = snapshot.chase?.suppliesCollected ?: 0,
                     // Before the first position the chase has no state yet: then the number this difficulty has.
                     suppliesTotal = snapshot.chase?.suppliesTotal?.takeIf { it > 0 }
-                        ?: supplyCountFor(selectedDifficulty),
+                        ?: supplyCountFor(runDifficulty),
                     // The safehouse is a place (Denzel, 7 Dec 2026): the straight line to it, not the distance run.
                     safehouseRemainingM = safehouseLeftM(
-                        target = snapshot.chase?.target?.takeIf { selectedMode == GameMode.Distance },
+                        target = snapshot.chase?.target?.takeIf { runMode == GameMode.Distance },
                         runner = snapshot.runner,
-                        difficulty = selectedDifficulty,
+                        difficulty = runDifficulty,
                     ),
+                    caughtRecently = snapshot.caughtRecently(),
                     map = if (consent.useOpenFreeMap) { area ->
                         RunMap(
                             runner = snapshot.runner,
@@ -186,6 +193,7 @@ fun RunZApp(
                             modifier = area,
                             startAt = startAt,
                             target = snapshot.chase?.target,
+                            catchZoneM = snapshot.chase?.catchZoneM,
                             onBearingChange = { mapBearing = it },
                         )
                     } else null,

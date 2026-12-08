@@ -2,7 +2,10 @@ package com.runz.map
 
 import com.runz.core.ChaseTarget
 import com.runz.core.Fix
+import com.runz.core.Geo
 import com.runz.core.Zombie
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Turns the run into GeoJSON, the text format MapLibre draws from.
@@ -36,6 +39,23 @@ object MapGeoJson {
         val coordinates = route.joinToString(",") { position(it.lat, it.lon) }
         return """{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[$coordinates]}}"""
     }
+
+    /**
+     * The catch zone: a circle [radiusM] metres around the runner, as a closed ring of [CIRCLE_POINTS] points. In
+     * metres, so it's the zone's real size at every zoom. Nothing before the first fix or without a zone.
+     */
+    fun catchZone(runner: Fix?, radiusM: Double?): String {
+        if (runner == null || radiusM == null || !(radiusM > 0)) return EMPTY
+        val ring = (0..CIRCLE_POINTS).joinToString(",") { i ->
+            val angle = 2 * Math.PI * (i % CIRCLE_POINTS) / CIRCLE_POINTS
+            val (lat, lon) = Geo.moveM(runner.lat, runner.lon, radiusM * sin(angle), radiusM * cos(angle))
+            position(lat, lon)
+        }
+        return """{"type":"Feature","properties":{},"geometry":{"type":"Polygon","coordinates":[[$ring]]}}"""
+    }
+
+    /** Enough points that the circle looks round on a phone. */
+    private const val CIRCLE_POINTS = 48
 
     private fun points(points: List<Pair<Double, Double>>): String {
         val features = points.joinToString(",") { (lat, lon) ->

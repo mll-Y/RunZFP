@@ -36,6 +36,14 @@ class ChaseModelTextTest {
     }
 
     @Test
+    fun aDamagedTacticCountGivesNothingInsteadOfHangingTheApp() {
+        // The picker draws as many random numbers as the count, each time a zombie starts a chase.
+        assertNull(ChaseModelText.read("runz-chase-model 2\ntactic Direct 2000000000 0"))
+        assertNull(ChaseModelText.read("runz-chase-model 2\ntactic Direct -3 0"))
+        assertEquals(TacticStats(60, 41), ChaseModelText.read("runz-chase-model 2\ntactic Direct 60 41")!!.tactics[Tactic.Direct])
+    }
+
+    @Test
     fun aFileFromBeforeTheBiggerSquaresGivesNothingSoTheNextChaseStartsFresh() {
         // Version 1 counted routes in 25 m squares. Since 7 Dec 2026 they're 35 m (Denzel), so its squares are other places.
         val old = ChaseModelText.write(model).replaceFirst("runz-chase-model 2", "runz-chase-model 1")

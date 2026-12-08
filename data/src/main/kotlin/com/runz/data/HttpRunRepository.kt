@@ -4,6 +4,7 @@ import com.runz.core.RunRepository
 import com.runz.core.RunSummary
 import com.runz.core.paceSecondsPerKm
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +33,11 @@ import java.time.temporal.ChronoUnit
  *
  * Every request goes under this install's own reference (`X-User-Ref`, see [InstallRef]), so the server keeps
  * each phone's runs apart.
+ *
+ * DELETING (Ellia's rule, AT-10, AT-11): a deleted run leaves the phone's history at once, but the app only forgets
+ * it once the server has confirmed the delete. One that couldn't be deleted (no internet, a server error) is tried
+ * again a few times ([RETRY_WAITS_MS]), and again with every later delete. The requests go one at a time, so a delete
+ * never overtakes the upload of the same run and leaves it on the server after all.
  */
 class HttpRunRepository(
     private val userRef: () -> String,
@@ -43,7 +49,13 @@ class HttpRunRepository(
     private val mutex = Mutex()
     private val localRuns = mutableListOf<RunSummary>()
 
-    override suspend fun save(summary: RunSummary) {
+    /** Runs deleted on the phone that the server hasn't confirmed deleting yet. */
+    private val pendingDeletes = linkedSetOf<String>()
+
+    /** Held for each request to the server, so they go one at a time, in order. */
+    private val network = Mutex()
+
+    override suspend fun save(summary: RunSummary) = network.withLock {
         // 1. Always save to local fallback first so data is never lost
         mutex.withLock {
             if (localRuns.none { it.runId == summary.runId }) {
@@ -85,6 +97,9 @@ class HttpRunRepository(
     }
 
     internal companion object {
+        /** How long to wait before each try of a delete-all: at once, then again until the server confirms. */
+        val RETRY_WAITS_MS = listOf(0L, 10_000L, 60_000L, 300_000L)
+
         /**
          * The run as Divs's server takes it. startedAt in the server's own format (ISO 8601 in UTC, whole seconds,
          * like its demo runs). Average pace in seconds per km from core's Pace (0 if there is no distance or time).
@@ -128,12 +143,48 @@ class HttpRunRepository(
         }
     }
 
-    override suspend fun delete(runId: String) = withContext(Dispatchers.IO) {
-        // 1. Remove from local memory
-        mutex.withLock { localRuns.removeAll { it.runId == runId } }
+    override suspend fun delete(runId: String) {
+        // 1. Remove from local memory, and remember it until the server has deleted it too
+        mutex.withLock {
+            localRuns.removeAll { it.runId == runId }
+            pendingDeletes += runId
+        }
         localFallback.delete(runId)
 
-        // 2. Request physical deletion on Divs's server (AT-10, AT-11 - Ellia's Rule)
+        // 2. Request physical deletion on Divs's server (AT-10, AT-11 - Ellia's Rule), with any earlier one that failed
+        sendPendingDeletes()
+    }
+
+    override suspend fun deleteAll() {
+        // Deletes only the run IDs this repository instance submitted. Until 2 Dec 2026 every phone shared one
+        // reference on the server, so listing and deleting everything under it would have hit other phones' runs.
+        // Each install has its own reference now; whether to list and delete all of it is still open (Ilias, Divs).
+        // Taken under the network lock, so a run still being uploaded is in the list, and deleted after its upload.
+        network.withLock {
+            mutex.withLock {
+                pendingDeletes += localRuns.map { it.runId }
+                localRuns.clear()
+            }
+        }
+        localFallback.deleteAll()
+        // Delete known server records one by one, trying again a few times if the server can't be reached.
+        for (wait in RETRY_WAITS_MS) {
+            if (wait > 0) delay(wait)
+            if (sendPendingDeletes()) return
+        }
+    }
+
+    /** Asks the server to delete every pending run. True when none is left pending. */
+    private suspend fun sendPendingDeletes(): Boolean = network.withLock {
+        val ids = mutex.withLock { pendingDeletes.toList() }
+        for (runId in ids) {
+            if (deleteOnServer(runId)) mutex.withLock { pendingDeletes -= runId }
+        }
+        mutex.withLock { pendingDeletes.isEmpty() }
+    }
+
+    /** True when the server confirmed the run is gone: HTTP 200, 204, or 404 (it was already gone). */
+    private suspend fun deleteOnServer(runId: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val url = URL("$baseUrl/runs/$runId")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -145,24 +196,13 @@ class HttpRunRepository(
                 readTimeout = ServerConfig.TIMEOUT_READ_MS
             }
             val status = conn.responseCode
-            // HTTP 200, 204 or 404 (already deleted) are all considered clean deletion
             if (status !in listOf(200, 204, 404)) {
-                System.err.println("Server delete returned HTTP $status for runId $runId")
+                System.err.println("Server delete returned HTTP $status for runId $runId, will try again")
             }
+            status in listOf(200, 204, 404)
         } catch (e: Exception) {
-            System.err.println("Could not delete run on server (offline): ${e.message}")
+            System.err.println("Could not delete run on server (offline), will try again: ${e.message}")
+            false
         }
-    }
-
-    override suspend fun deleteAll() = withContext(Dispatchers.IO) {
-        val ids = linkedSetOf<String>()
-        // Deletes only the run IDs this repository instance submitted. Until 2 Dec 2026 every phone shared one
-        // reference on the server, so listing and deleting everything under it would have hit other phones' runs.
-        // Each install has its own reference now; whether to list and delete all of it is still open (Ilias, Divs).
-        mutex.withLock { ids += localRuns.map { it.runId } }
-        // Delete known server records one by one; also clears the on-device in-memory history.
-        ids.forEach { delete(it) }
-        mutex.withLock { localRuns.clear() }
-        localFallback.deleteAll()
     }
 }

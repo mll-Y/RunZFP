@@ -44,6 +44,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.Property
@@ -53,7 +54,10 @@ import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
@@ -89,6 +93,8 @@ private const val ROUTE = "route"
 private const val TARGET = "target"
 private const val TARGET_LABEL = "target-label"
 private const val ZOMBIE_GLOW = "zombie-glow"
+private const val CATCH_ZONE = "catch-zone"
+private const val CATCH_ZONE_EDGE = "catch-zone-edge"
 
 /** The goal's ring, the same blue as the objective on Berk's run screen. */
 private val GOAL_BLUE: Int get() = Color.rgb(0x19, 0x76, 0xD2)
@@ -105,9 +111,11 @@ private const val COMPASS_MARGIN_DP = 12
 /**
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
  * route so far as a line. Each zombie has a soft red glow, the look of Berk's radar (#48). The [target], the next
- * supply, the warehouse or the safehouse, shows as a white dot in a blue ring with its name under it.
- * While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
- * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
+ * supply, the warehouse or the safehouse, shows as a white dot in a blue ring with its name under it. Around the
+ * runner, a faint red circle shows the [catchZoneM]: a zombie inside it is close enough to catch them, so a catch
+ * never looks like it came from a distance. While [followRunner] is on, the map moves along with the runner. With
+ * [fitRoute] on (the summary), it shows the whole route instead. Without a runner or a route, it shows the whole of
+ * the Netherlands.
  * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
  * [startAt] is where the map starts before the runner's first position: where the phone last knew it was.
  *
@@ -134,6 +142,7 @@ fun RunMap(
     fitRoute: Boolean = false,
     startAt: Fix? = null,
     target: ChaseTarget? = null,
+    catchZoneM: Double? = null,
     onBearingChange: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -273,15 +282,19 @@ fun RunMap(
         loaded.uiSettings.focalPoint = if (look.follows && size != IntSize.Zero) middle else null
     }
 
-    // The dots, and the map following the runner at their zoom, every frame of a glide.
+    // The catch zone's size, read by the drawing below without restarting it.
+    val zoneM by rememberUpdatedState(catchZoneM)
+
+    // The dots and the catch zone, and the map following the runner at their zoom, every frame of a glide.
     LaunchedEffect(map) {
         val loaded = map ?: return@LaunchedEffect
         snapshotFlow {
             val t = glide.value
             val follow = look.follows && !moving
-            Frame(MapGlide.runner(fromRunner, toRunner, t), MapGlide.zombies(fromZombies, toZombies, t), follow, look.zoom)
+            Frame(MapGlide.runner(fromRunner, toRunner, t), MapGlide.zombies(fromZombies, toZombies, t), follow, look.zoom, zoneM)
         }.collect { frame ->
             val style = loaded.style ?: return@collect
+            style.getSourceAs<GeoJsonSource>(CATCH_ZONE)?.setGeoJson(MapGeoJson.catchZone(frame.runner, frame.catchZoneM))
             style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(frame.zombies))
             style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(frame.runner))
             if (frame.runner != null && frame.follow) {
@@ -316,15 +329,28 @@ fun RunMap(
 }
 
 /** What one frame of a glide shows, and whether the map moves along with the runner, at which zoom. */
-private data class Frame(val runner: Fix?, val zombies: List<Zombie>, val follow: Boolean, val zoom: Double)
+private data class Frame(
+    val runner: Fix?,
+    val zombies: List<Zombie>,
+    val follow: Boolean,
+    val zoom: Double,
+    val catchZoneM: Double?,
+)
 
-/** The route first, then the goal and its name, then the zombies' glow and dots, then the runner on top. */
+/** The route first, then the catch zone, the goal and its name, then the zombies' glow and dots, the runner on top. */
 private fun addRunLayers(style: Style) {
     style.addSource(GeoJsonSource(ROUTE, MapGeoJson.EMPTY))
+    style.addSource(GeoJsonSource(CATCH_ZONE, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(TARGET, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(ZOMBIES, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(RUNNER, MapGeoJson.EMPTY))
     style.addLayer(LineLayer(ROUTE, ROUTE).withProperties(lineColor(Color.rgb(30, 111, 217)), lineWidth(4f)))
+    style.addLayer(FillLayer(CATCH_ZONE, CATCH_ZONE).withProperties(fillColor(Color.rgb(229, 57, 53)), fillOpacity(0.12f)))
+    style.addLayer(
+        LineLayer(CATCH_ZONE_EDGE, CATCH_ZONE).withProperties(
+            lineColor(Color.rgb(229, 57, 53)), lineOpacity(0.6f), lineWidth(1.5f),
+        ),
+    )
     style.addLayer(
         CircleLayer(TARGET, TARGET).withProperties(
             circleColor(Color.WHITE), circleRadius(8f), circleStrokeColor(GOAL_BLUE), circleStrokeWidth(5f),

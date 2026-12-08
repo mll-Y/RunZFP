@@ -7,12 +7,13 @@ import kotlin.math.sqrt
 
 /**
  * Cleans up the GPS before the run uses it. Bad positions get thrown out, the rest gets smoothed
- * and it figures out when the signal is gone.
+ * and it figures out when the signal is gone. Standing still gives one spot instead of a wandering position
+ * (StandingStill).
  * Waits for 3 positions that agree first because the first one is sometimes way off.
  * Numbers are just guesses for now.
  */
 class LocationFilter(
-    private val maxAccuracyM: Float = 40f, // wifi positions inside are often 20-40m off
+    val maxAccuracyM: Float = 40f, // wifi positions inside are often 20-40m off
     private val maxAgeMs: Long = 10_000,
     private val maxSpeedMps: Double = 12.0, // nobody runs faster than this
     // Lost pauses the run so a short tunnel shouldnt count
@@ -35,6 +36,9 @@ class LocationFilter(
     private var lon = 0.0
     private var time = 0L
     private var variance = -1.0 // below 0 means nothing yet
+
+    // standing still: one spot and speed 0 instead of a wandering position
+    private val standingStill = StandingStill()
 
     var isLost = false
         private set
@@ -75,6 +79,7 @@ class LocationFilter(
 
             candidate = null
             variance = -1.0 // start smoothing over
+            standingStill.reset()
             if (last != null && !isLost) {
                 events += LocationEvent.Lost
                 isLost = true
@@ -87,7 +92,7 @@ class LocationFilter(
         }
         lastFix = fix
         lastGoodAt = nowMs
-        events += LocationEvent.Update(smooth(fix))
+        events += LocationEvent.Update(standingStill.onFix(smooth(fix)))
         return events
     }
 
@@ -111,6 +116,7 @@ class LocationFilter(
         candidate = null
         candidateCount = 0
         variance = -1.0
+        standingStill.reset()
     }
 
     // could the runner actually get from a to b

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,10 +38,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runz.core.ChaseState
+import com.runz.core.ChaseTarget
 import com.runz.core.Fix
 import com.runz.core.Geo
 import com.runz.core.RunState
@@ -61,6 +60,8 @@ import androidx.compose.ui.graphics.StrokeJoin
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
  *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
  * @param mapBearingDeg how far the runner turned the map, in degrees clockwise from north, so the arrow turns with it.
+ * @param caughtRecently a zombie caught the runner a moment ago: the screen says so for a few seconds, with the lives
+ *  left, instead of only for the one GPS position the catch happened on.
  *
  * TODO(Berk): readable markers (NFR-03). Keep the map slot. The sound and vibration cues (FR-18) play from RunService,
  * not from this screen, so they also play with the screen off.
@@ -83,6 +84,7 @@ fun RunScreen(
     safehouseRemainingM: Double = 0.0,
     map: (@Composable (Modifier) -> Unit)? = null,
     mapBearingDeg: Float = 0f,
+    caughtRecently: Boolean = chase?.caught == true,
 ) {
     val isPaused = state == RunState.Paused
     val objectiveBlue = Color(0xFF1976D2)
@@ -108,7 +110,7 @@ fun RunScreen(
             Text(
                 when {
                     gpsLost -> "GPS signal lost"
-                    chase?.caught == true -> "Caught!"
+                    caughtRecently -> caughtText(chase?.livesLeft)
                     nearest != null -> "Nearest zombie: ${nearest.toInt()} m"
                     else -> "Waiting for GPS..."
                 },
@@ -119,14 +121,13 @@ fun RunScreen(
                 if (map != null) {
                     map(Modifier.fillMaxSize())
                 } else {
-                    ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxSize())
-                    Icon(
-                        imageVector = Icons.Filled.Inventory2,
-                        contentDescription = "Supply",
-                        tint = objectiveBlue,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .offset { IntOffset(220, 120) },
+                    ChaseView(
+                        runner = runner,
+                        zombies = chase?.zombies.orEmpty(),
+                        target = chase?.target,
+                        catchZoneM = chase?.catchZoneM,
+                        targetColor = objectiveBlue,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
                 // Berk's arrow (#48), pointing from the runner to the next supply, the warehouse or the safehouse,
@@ -307,6 +308,13 @@ internal fun arrowDeg(bearingDeg: Double, mapBearingDeg: Float): Float =
  */
 internal fun redHearts(chase: ChaseState?): Int = (chase?.livesLeft ?: HEARTS).coerceIn(0, HEARTS)
 
+/** FR-07: what the screen says right after a catch. The last life ends the run, so the summary says that one. */
+internal fun caughtText(livesLeft: Int?): String = when {
+    livesLeft == null || livesLeft <= 0 -> "Caught!"
+    livesLeft == 1 -> "Caught! 1 life left"
+    else -> "Caught! $livesLeft lives left"
+}
+
 @Composable
 private fun HeartPulseIcon(
     active: Boolean,
@@ -435,11 +443,20 @@ fun SupplyArrow(
 }
 
 /**
- * Draws the runner in the middle and each zombie at its real offset in metres.
- * Zombies further away than [viewRadiusM] are drawn on the edge of the circle.
+ * Draws the runner in the middle with the catch zone around them, each zombie at its real offset in metres, and the
+ * next goal (a supply, the warehouse or the safehouse). Zombies and the goal further away than [viewRadiusM] are
+ * drawn on the edge of the circle. A zombie inside the red circle is close enough to catch the runner.
  */
 @Composable
-private fun ChaseView(runner: Fix?, zombies: List<Zombie>, modifier: Modifier, viewRadiusM: Double = 120.0) {
+private fun ChaseView(
+    runner: Fix?,
+    zombies: List<Zombie>,
+    target: ChaseTarget?,
+    catchZoneM: Double?,
+    targetColor: Color,
+    modifier: Modifier,
+    viewRadiusM: Double = 120.0,
+) {
     val runnerColor = MaterialTheme.colorScheme.primary
     val ringColor = MaterialTheme.colorScheme.outline
     Canvas(modifier) {
@@ -448,15 +465,35 @@ private fun ChaseView(runner: Fix?, zombies: List<Zombie>, modifier: Modifier, v
         val pxPerM = radiusPx / viewRadiusM
         drawCircle(ringColor, radius = radiusPx, center = centre, style = Stroke(width = 2f))
         if (runner == null) return@Canvas
-        for (zombie in zombies) {
-            var (east, north) = Geo.offsetM(runner.lat, runner.lon, zombie.lat, zombie.lon)
+
+        // Where a point is on the radar, kept on the edge when it's farther than the radar shows.
+        fun onRadar(lat: Double, lon: Double): Offset {
+            var (east, north) = Geo.offsetM(runner.lat, runner.lon, lat, lon)
             val distance = hypot(east, north)
             if (distance > viewRadiusM) {
                 east *= viewRadiusM / distance
                 north *= viewRadiusM / distance
             }
             // Screen y grows downwards, so north is minus.
-            val position = Offset(centre.x + (east * pxPerM).toFloat(), centre.y - (north * pxPerM).toFloat())
+            return Offset(centre.x + (east * pxPerM).toFloat(), centre.y - (north * pxPerM).toFloat())
+        }
+
+        // The catch zone: a zombie inside it can catch the runner.
+        catchZoneM?.let { zone ->
+            val zonePx = (zone * pxPerM).toFloat()
+            drawCircle(ZombieRed.copy(alpha = 0.10f), radius = zonePx, center = centre)
+            drawCircle(ZombieRed.copy(alpha = 0.55f), radius = zonePx, center = centre, style = Stroke(width = 3f))
+        }
+
+        // The next goal.
+        target?.let { goal ->
+            val position = onRadar(goal.lat, goal.lon)
+            drawCircle(Color.White, radius = 20f, center = position)
+            drawCircle(targetColor, radius = 20f, center = position, style = Stroke(width = 8f))
+        }
+
+        for (zombie in zombies) {
+            val position = onRadar(zombie.lat, zombie.lon)
             val glowRadius = 43f
 
             // zombies
