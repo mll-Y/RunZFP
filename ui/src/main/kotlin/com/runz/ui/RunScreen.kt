@@ -61,7 +61,8 @@ import androidx.compose.ui.graphics.StrokeJoin
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
  *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
  *
- * TODO(Berk): readable markers, sound and vibration cues (NFR-03, FR-18). Keep the map slot.
+ * TODO(Berk): readable markers (NFR-03). Keep the map slot. The sound and vibration cues (FR-18) play from RunService,
+ * not from this screen, so they also play with the screen off.
  */
 @Composable
 fun RunScreen(
@@ -112,10 +113,10 @@ fun RunScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
             val mapArea = Modifier.fillMaxWidth().weight(1f)
-            if (map != null) {
-                map(mapArea)
-            } else {
-                Box(modifier = mapArea) {
+            Box(modifier = mapArea) {
+                if (map != null) {
+                    map(Modifier.fillMaxSize())
+                } else {
                     ChaseView(runner, chase?.zombies.orEmpty(), Modifier.fillMaxSize())
                     Icon(
                         imageVector = Icons.Filled.Inventory2,
@@ -124,6 +125,15 @@ fun RunScreen(
                         modifier = Modifier
                             .size(24.dp)
                             .offset { IntOffset(220, 120) },
+                    )
+                }
+                // Berk's arrow (#48), pointing from the runner to the next supply, the warehouse or the safehouse,
+                // which are often off the map. North is up on the map and the radar, so it's the compass direction.
+                val target = chase?.target
+                if (runner != null && target != null) {
+                    SupplyArrow(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        angleDeg = Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon).toFloat(),
                     )
                 }
             }

@@ -14,4 +14,12 @@ class GameModeTest {
     fun endlessHasItsOwnBoardOnTheServer() {
         assertEquals("endless", GameMode.Endless.id)
     }
+
+    /** The server drops a score with any other board name (Divs, 8 Dec 2026). */
+    @Test
+    fun everyModeUsesABoardNameTheServerTakes() {
+        assertEquals(setOf("endless", "safehouse", "supply_run"), GameMode.entries.map { it.id }.toSet())
+        assertEquals("safehouse", GameMode.Distance.id)
+        assertEquals("supply_run", GameMode.SupplyRun.id)
+    }
 }

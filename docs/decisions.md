@@ -89,6 +89,30 @@ Decided on 17 Nov 2026 by Rafiq, after the group's answers on the chase (Denzel)
 
 The chase reports these through `ChaseState` in `core/`: `livesLeft`, `frozen` and `outcome`. They have defaults, so a chase that doesn't use them yet keeps working. Denzel's timer stops during a pause and runs on after Resume (Denzel, 17 Nov 2026), like the run's own clock. Still open with Denzel: does stopping before the timer runs out count as not escaped?
 
+A run the runner stops says "Run Stopped" on the summary, not "You Survived" or "You Died" (Rafiq, 7 Dec 2026). Until then a stopped run said "You Died" if a zombie had ever caught the runner, even with lives left. "You Survived" is for reaching the safehouse or the warehouse, and "You Died" for losing the last life.
+
+## Sound and vibration cues
+
+Decided on 7 Dec 2026 by Rafiq (FR-18: short sound cues tell the runner how close the zombies are, so they rarely have to look at the screen; FR-07: the runner hears when they're caught; NFR-07: no long looks at the screen in traffic).
+
+| What | Choice | Why |
+|---|---|---|
+| Where the cues play from | `RunService`, the run in the background: `RunCues` (`app/.../run/`) decides, `CuePlayer` (`app/.../service/`) plays | The phone is in a pocket with the screen off, and then the run screen's code doesn't run. The run in `RunService` goes on (NFR-04), so the cues go on with it. That's why they aren't on Berk's run screen, where the TODO was |
+| How close | The nearest zombie 100 to 60 m away: a beep every 8 s. 60 to 35 m: every 4 s. Under 35 m: every 1.5 s, a double beep. Further: nothing | 35 m is the largest catch zone (Denzel: 20 to 35 m). The beeps speed up like a heartbeat, so the runner hears the zombies coming without looking. Checked four times a second, so the rhythm doesn't depend on when positions come in |
+| Other cues | A catch: a low tone, one long buzz, then one short buzz for each life left. A supply: a rising chime and two short buzzes. Safehouse or warehouse reached: a win tone. The last life gone: a lose tone (only that one, not the catch tone too). GPS lost, or the chase frozen at vehicle speed: a double tone, no buzz | One cue per event. A run the runner stops themselves gives no cue |
+| When it's quiet | While paused, without GPS, frozen, after the end, and while the zombies back off after a catch (Denzel's grace period, in running time: 60 s in endless, 30, 20 and 5 s on easy, normal and hard, from `graceSecondsFor` in `chase/`) | No beeps when no zombie can catch the runner |
+| The sounds | Android's own tones (`ToneGenerator`), at 80% of the media volume, through headphones when they're in. The runner's music dips for the length of each tone (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`) | No sound files to make or license. Designed sounds can replace them later in one place (`CuePlayer.toneFor`) |
+| The buzzes | Vibrated as a game's (media) vibration. Needs the `VIBRATE` permission, which Android grants without asking | Without saying so, Android counts them as touch feedback, which a runner may have turned off (seen on the emulator, 7 Dec 2026) |
+| Turning them off | "Sound cues" and "Vibration" under "During a run" in the settings, both on until the runner turns them off (Rafiq). Kept in their own private settings file (`cues`), never backed up. A change counts straight away, also during a run | A placeholder: the switches work, but there's no design yet (`TODO(Berk)` in `SettingsScreen`) |
+
+Checked on the emulator (Android 16, 7 Dec 2026), screen off for the whole run, the GPS fed along a route: the beeps came every 8, 4 and 1.5 s as the zombies came closer, each a tone on the media stream (Android's audio mixer delivered it) and a buzz Android played, none ignored. The chase freezing at 32 km/h and location switched off each gave their cue. Two catches each gave the catch cue, then no beeps for 60 s; the third gave only the lose cue, which played in full after the run had ended. With both settings off, the cues were silent and the music didn't dip. Stopping the run gave no cue. The emulator's GPS repeats its last position when nothing new comes, so the GPS-lost cue was checked by switching location off. Not checked there: the supply and win cues (unit tests only).
+
+Checked again on Berk's new screens (#48), through the app itself: Sound cues unticked in the settings stayed unticked after leaving and coming back, and the next run buzzed for every cue without a tone.
+
+**Still open:** a run outside on a real phone, in a pocket with headphones in and music playing.
+
+**Still open:** the settings section's design (Berk's screen, or Rafiq's).
+
 ## The server
 
 Divs's server keeps the run summaries and the leaderboard. Address since 1 Dec 2026 (Divs): `https://runz-api.runz.site`, public https behind Cloudflare Access, so no VPN is needed. Every request carries the header `X-User-Ref` and the app's Cloudflare Access token in two headers. Until then it was `http://10.1.51.73:8000`, plain http, only inside the Fontys EduCloud VPN (17 Nov 2026).
@@ -155,7 +179,7 @@ Decided by Rafiq on 17 Nov 2026, and changed on 19 Nov 2026 to match Divs's serv
 
 | What | Choice | Why |
 |---|---|---|
-| Boards | One board per game mode (`GameMode` in `core/GameMode.kt`), with one score per player on each | That's how Divs's server keeps them. On 17 Nov the app ranked one board three ways (time survived, escaped or distance); the server's design replaced that |
+| Boards | One board per game mode (`GameMode` in `core/GameMode.kt`), with one score per player on each | That's how Divs's server keeps them. On 17 Nov the app ranked one board three ways (time survived, escaped or distance); the server's design replaced that. Since 8 Dec 2026 the server takes only the boards `endless`, `safehouse` and `supply_run` and drops any other score (Divs, after Ilias's security tests), so the Safe house mode sends `safehouse`, not its old name `distance` |
 | The game mode's name | `endless`, Denzel's `ENDLESS` (in `chase/prototype`) in lower case. The only mode in the MVP | Rafiq: the mode name on the server is just the game mode. One line to change |
 | The score | Worked out on the phone. Endless: time survived in whole seconds, without pauses | Divs's server takes the score as it is. Time survived was Rafiq's guess for endless survival, and it's what Denzel's end-of-run text shows first. Being ready for any of the three still holds: changing it is one line in `RunSummary.score`. The rule is Denzel's, so `GameMode.kt` asks him to review |
 | When a score is sent | When the runner taps "share run data" on the run's summary, by `ScoreSender` (`app/`). Each run once: the button then says "shared to the leaderboard" and can't be tapped again. Until 2 Dec 2026 every run's score was sent by itself when the run ended | Rafiq, 2 Dec 2026: the summary's share button sends the run to the leaderboard. Nothing goes out without a tap, and the runner sees that it's shared. The app doesn't check for a new best: the server keeps the boards |

@@ -28,6 +28,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.runz.core.ChaseTarget
 import com.runz.core.Fix
 import com.runz.core.Zombie
 import org.maplibre.android.MapLibre
@@ -40,14 +41,29 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleBlur
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textAnchor
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
 
 /** How the map looks, and where its pictures (tiles) come from. */
@@ -68,6 +84,12 @@ object MapStyle {
 private const val RUNNER = "runner"
 private const val ZOMBIES = "zombies"
 private const val ROUTE = "route"
+private const val TARGET = "target"
+private const val TARGET_LABEL = "target-label"
+private const val ZOMBIE_GLOW = "zombie-glow"
+
+/** The goal's ring, the same blue as the objective on Berk's run screen. */
+private val GOAL_BLUE: Int get() = Color.rgb(0x19, 0x76, 0xD2)
 
 /** How long the map takes to go back to the runner or the whole route after the button, in milliseconds. */
 private const val BACK_MS = 500
@@ -77,7 +99,9 @@ private const val FIT_PADDING_DP = 24
 
 /**
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
- * route so far as a line. While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
+ * route so far as a line. Each zombie has a soft red glow, the look of Berk's radar (#48). The [target], the next
+ * supply, the warehouse or the safehouse, shows as a white dot in a blue ring with its name under it.
+ * While [followRunner] is on, the map moves along with the runner. With [fitRoute] on (the
  * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
  * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
  * [startAt] is where the map starts before the runner's first position: where the phone last knew it was.
@@ -103,6 +127,7 @@ fun RunMap(
     followRunner: Boolean = true,
     fitRoute: Boolean = false,
     startAt: Fix? = null,
+    target: ChaseTarget? = null,
 ) {
     val context = LocalContext.current
     val mapView = remember {
@@ -199,6 +224,12 @@ fun RunMap(
         glide.animateTo(1f, tween(MapGlide.MS, easing = LinearEasing))
     }
 
+    // The goal moves only when the runner reaches it and the next one shows.
+    LaunchedEffect(map, target) {
+        val style = map?.style ?: return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(TARGET)?.setGeoJson(MapGeoJson.target(target))
+    }
+
     // The route line and the summary's view change only with a new position.
     LaunchedEffect(map, route) {
         val loaded = map ?: return@LaunchedEffect
@@ -263,12 +294,39 @@ fun RunMap(
 /** What one frame of a glide shows, and whether the map moves along with the runner, at which zoom. */
 private data class Frame(val runner: Fix?, val zombies: List<Zombie>, val follow: Boolean, val zoom: Double)
 
-/** The route first, then the zombies, then the runner on top. */
+/** The route first, then the goal and its name, then the zombies' glow and dots, then the runner on top. */
 private fun addRunLayers(style: Style) {
     style.addSource(GeoJsonSource(ROUTE, MapGeoJson.EMPTY))
+    style.addSource(GeoJsonSource(TARGET, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(ZOMBIES, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(RUNNER, MapGeoJson.EMPTY))
     style.addLayer(LineLayer(ROUTE, ROUTE).withProperties(lineColor(Color.rgb(30, 111, 217)), lineWidth(4f)))
+    style.addLayer(
+        CircleLayer(TARGET, TARGET).withProperties(
+            circleColor(Color.WHITE), circleRadius(8f), circleStrokeColor(GOAL_BLUE), circleStrokeWidth(5f),
+        ),
+    )
+    style.addLayer(
+        SymbolLayer(TARGET_LABEL, TARGET).withProperties(
+            textField(get("name")),
+            textFont(arrayOf("Noto Sans Regular")), // the only font the map's style loads
+            textSize(13f),
+            textColor(Color.WHITE),
+            textHaloColor(MapStyle.GROUND),
+            textHaloWidth(1.5f),
+            textAnchor(Property.TEXT_ANCHOR_TOP),
+            textOffset(arrayOf(0f, 1.2f)),
+            textAllowOverlap(true),
+            textIgnorePlacement(true),
+        ),
+    )
+    // Under the zombie dots: Berk's glow, a soft red circle fading out at about 2.5 times the dot's size (his radar:
+    // 43 px around an 18 px dot).
+    style.addLayer(
+        CircleLayer(ZOMBIE_GLOW, ZOMBIES).withProperties(
+            circleColor(Color.rgb(229, 57, 53)), circleRadius(28f), circleBlur(0.9f), circleOpacity(0.75f),
+        ),
+    )
     style.addLayer(
         CircleLayer(ZOMBIES, ZOMBIES).withProperties(
             circleColor(Color.rgb(229, 57, 53)), circleRadius(9f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),

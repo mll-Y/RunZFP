@@ -49,6 +49,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     displayName: String? = null,
     onSaveDisplayName: (String) -> Unit = {},
+    soundCues: Boolean = true,
+    onSoundCuesChange: (Boolean) -> Unit = {},
+    vibrationCues: Boolean = true,
+    onVibrationCuesChange: (Boolean) -> Unit = {},
 ) {
     var birthDate by remember { mutableStateOf("") }
     var ageMessage by remember { mutableStateOf("") }
@@ -137,6 +141,22 @@ fun SettingsScreen(
                     onCheckedChange = { onConsentChange(consent.copy(useOpenFreeMap = it)) },
                     title = "Load map tiles from OpenFreeMap (optional)",
                     detail = "OpenFreeMap can see your device's IP address and the area shown on the map. Map tiles are not loaded unless you choose this.",
+                )
+
+                // FR-18 (Rafiq, 7 Dec 2026): both on until the runner turns them off. A placeholder: the switches work,
+                // but there's no design yet. TODO(Berk): where and how they show.
+                Text("During a run", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                ConsentChoice(
+                    checked = soundCues,
+                    onCheckedChange = onSoundCuesChange,
+                    title = "Sound cues",
+                    detail = "Beeps that get faster as the nearest zombie gets closer, and a tone when you're caught, pick up a supply or the chase ends. They play over your music, so you rarely need to look at the screen.",
+                )
+                ConsentChoice(
+                    checked = vibrationCues,
+                    onCheckedChange = onVibrationCuesChange,
+                    title = "Vibration",
+                    detail = "The phone buzzes with the same cues.",
                 )
 
                 Text("Leaderboard (optional)", style = MaterialTheme.typography.titleMedium, color = Color.White)

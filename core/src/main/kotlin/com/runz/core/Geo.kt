@@ -1,6 +1,7 @@
 package com.runz.core
 
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -29,6 +30,19 @@ object Geo {
         val east = Math.toRadians(lon - originLon) * EARTH_RADIUS_M * cos(Math.toRadians(originLat))
         val north = Math.toRadians(lat - originLat) * EARTH_RADIUS_M
         return east to north
+    }
+
+    /**
+     * The compass direction from the first point to the second, in degrees: 0 is north, 90 east, 180 south and
+     * 270 west. For the arrow to the next supply or the safehouse.
+     */
+    fun bearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val from = Math.toRadians(lat1)
+        val to = Math.toRadians(lat2)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val y = sin(dLon) * cos(to)
+        val x = cos(from) * sin(to) - sin(from) * cos(to) * cos(dLon)
+        return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
     }
 
     /** The point that lies [eastM] metres east and [northM] metres north of an origin. */

@@ -1,5 +1,6 @@
 package com.runz.map
 
+import com.runz.core.ChaseTarget
 import com.runz.core.Fix
 import com.runz.core.Zombie
 
@@ -18,6 +19,17 @@ object MapGeoJson {
     /** One point per zombie. */
     fun zombies(zombies: List<Zombie>): String = points(zombies.map { it.lat to it.lon })
 
+    /**
+     * The place the runner is heading for (the next supply, the warehouse or the safehouse) with its name for the
+     * label, or nothing.
+     */
+    fun target(target: ChaseTarget?): String {
+        if (target == null) return EMPTY
+        val properties = """{"name":${text(target.name)}}"""
+        val point = """{"type":"Point","coordinates":${position(target.lat, target.lon)}}"""
+        return """{"type":"FeatureCollection","features":[{"type":"Feature","properties":$properties,"geometry":$point}]}"""
+    }
+
     /** The route as one line. A line needs at least two points, so before that there is nothing to draw. */
     fun route(route: List<Fix>): String {
         if (route.size < 2) return EMPTY
@@ -33,4 +45,7 @@ object MapGeoJson {
     }
 
     private fun position(lat: Double, lon: Double) = "[$lon,$lat]"
+
+    /** [value] as a JSON string, with quotes and backslashes escaped. */
+    private fun text(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

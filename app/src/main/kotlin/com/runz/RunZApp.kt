@@ -69,6 +69,10 @@ fun RunZApp(
     val app = LocalContext.current.applicationContext as RunZApplication
     val displayNames = app.displayNames
     val displayName by displayNames.name.collectAsStateWithLifecycle()
+    // FR-18: sound cues and vibration during a run, on until the runner turns them off.
+    val cueSettings = app.cueSettings
+    val soundCues by cueSettings.sound.collectAsStateWithLifecycle()
+    val vibrationCues by cueSettings.vibration.collectAsStateWithLifecycle()
     // The summary's "share run data": the run's score goes to the leaderboard when the runner taps it.
     val scores = app.scores
     val shared by scores.latest.collectAsStateWithLifecycle()
@@ -135,6 +139,10 @@ fun RunZApp(
                 modifier = modifier,
                 displayName = displayName,
                 onSaveDisplayName = { displayNames.set(it) },
+                soundCues = soundCues,
+                onSoundCuesChange = cueSettings::setSound,
+                vibrationCues = vibrationCues,
+                onVibrationCuesChange = cueSettings::setVibration,
             )
             // The zombies as red dots around the runner, with the route so far. Before the first GPS position the map
             // starts where the phone last knew it was, not on the whole country.
@@ -174,6 +182,7 @@ fun RunZApp(
                             route = snapshot.route,
                             modifier = area,
                             startAt = startAt,
+                            target = snapshot.chase?.target,
                         )
                     } else null,
                 )
@@ -183,6 +192,7 @@ fun RunZApp(
                 SummaryScreen(
                     summary = it,
                     mode = it.gameMode,
+                    stopped = snapshot.stoppedByRunner,
                     onDone = viewModel::reset,
                     modifier = modifier,
                     onPlayAgain = {
