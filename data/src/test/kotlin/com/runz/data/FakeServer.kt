@@ -40,10 +40,12 @@ class FakeServer(
             )
             requests += request
             slowMs(request).takeIf { it > 0 }?.let(Thread::sleep)
+            // Written down before the answer goes out: once the app has its answer it may send the next request at
+            // once, and on a slow machine that one could otherwise be written down first.
+            answered += "${request.method} ${request.pathAndQuery}"
             val bytes = body.toByteArray(Charsets.UTF_8)
             exchange.sendResponseHeaders(statusFor(request), if (bytes.isEmpty()) -1 else bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
-            answered += "${request.method} ${request.pathAndQuery}"
         }
         start()
     }
