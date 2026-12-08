@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.StrokeJoin
  *
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
  *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
+ * @param mapBearingDeg how far the runner turned the map, in degrees clockwise from north, so the arrow turns with it.
  *
  * TODO(Berk): readable markers (NFR-03). Keep the map slot. The sound and vibration cues (FR-18) play from RunService,
  * not from this screen, so they also play with the screen off.
@@ -81,6 +82,7 @@ fun RunScreen(
     suppliesTotal: Int = 5,
     safehouseRemainingM: Double = 0.0,
     map: (@Composable (Modifier) -> Unit)? = null,
+    mapBearingDeg: Float = 0f,
 ) {
     val isPaused = state == RunState.Paused
     val objectiveBlue = Color(0xFF1976D2)
@@ -128,12 +130,12 @@ fun RunScreen(
                     )
                 }
                 // Berk's arrow (#48), pointing from the runner to the next supply, the warehouse or the safehouse,
-                // which are often off the map. North is up on the map and the radar, so it's the compass direction.
+                // which are often off the map. The runner can turn the map, so the arrow turns with it.
                 val target = chase?.target
                 if (runner != null && target != null) {
                     SupplyArrow(
                         modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                        angleDeg = Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon).toFloat(),
+                        angleDeg = arrowDeg(Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon), mapBearingDeg),
                     )
                 }
             }
@@ -291,6 +293,13 @@ fun RunScreen(
 }
 
 private const val HEARTS = 3
+
+/**
+ * Which way the arrow points on the screen, in degrees clockwise from straight up (0 to 360): the compass direction
+ * to the goal ([bearingDeg]) less how far the runner turned the map ([mapBearingDeg]).
+ */
+internal fun arrowDeg(bearingDeg: Double, mapBearingDeg: Float): Float =
+    (((bearingDeg - mapBearingDeg) % 360 + 360) % 360).toFloat()
 
 /**
  * FR-07: how many hearts are red, which is the lives the runner still has (Denzel: 3, one less after each catch).

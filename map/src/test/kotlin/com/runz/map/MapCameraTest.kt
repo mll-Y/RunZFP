@@ -2,7 +2,9 @@ package com.runz.map
 
 import com.runz.core.Fix
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapCameraTest {
@@ -41,5 +43,62 @@ class MapCameraTest {
             MapCamera.View(MapCamera.START_LAT, MapCamera.START_LON, MapCamera.START_ZOOM),
             MapCamera.start(null, null),
         )
+    }
+
+    private val onTheRun = MapCamera.Look(MapCamera.Home.Runner)
+
+    @Test
+    fun aRunStartsFollowingTheRunnerAtTheRunZoom() {
+        assertTrue(onTheRun.follows)
+        assertFalse(onTheRun.away)
+        assertEquals(MapCamera.RUN_ZOOM, onTheRun.zoom, 1e-9)
+    }
+
+    @Test
+    fun draggingWithOneFingerLooksAroundAndStopsFollowing() {
+        val looking = onTheRun.touched(MapCamera.Touch.Drag)
+        assertTrue(looking.away)
+        assertFalse(looking.follows)
+    }
+
+    @Test
+    fun pinchingOrTwistingKeepsFollowingTheRunner() {
+        assertTrue(onTheRun.touched(MapCamera.Touch.Other).follows)
+    }
+
+    @Test
+    fun aPinchWhileFollowingBecomesTheRunnersZoom() {
+        assertEquals(17.5, onTheRun.settled(17.5).zoom, 1e-9)
+    }
+
+    @Test
+    fun zoomingWhileLookingAroundDoesNotChangeTheRunnersZoom() {
+        val looking = onTheRun.settled(14.0).touched(MapCamera.Touch.Drag).settled(11.0)
+        assertEquals(14.0, looking.zoom, 1e-9)
+    }
+
+    @Test
+    fun theButtonGoesBackToFollowingAtTheRunnersZoom() {
+        val back = onTheRun.settled(14.0).touched(MapCamera.Touch.Drag).settled(11.0).back()
+        assertTrue(back.follows)
+        assertFalse(back.away)
+        assertEquals(14.0, back.zoom, 1e-9)
+    }
+
+    @Test
+    fun onTheSummaryAnyTouchMovesOffTheWholeRouteAndTheButtonBringsItBack() {
+        val summary = MapCamera.Look(MapCamera.Home.Route)
+        assertFalse(summary.follows)
+        assertTrue(summary.touched(MapCamera.Touch.Other).away)
+        assertTrue(summary.touched(MapCamera.Touch.Drag).away)
+        assertFalse(summary.touched(MapCamera.Touch.Drag).back().away)
+    }
+
+    @Test
+    fun theCreateGameBoxHasNothingToGoBackTo() {
+        val box = MapCamera.Look(MapCamera.Home.None)
+        assertFalse(box.follows)
+        assertFalse(box.touched(MapCamera.Touch.Drag).away)
+        assertFalse(box.touched(MapCamera.Touch.Other).away)
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -116,7 +117,10 @@ fun RunZApp(
                 onOpenSettings = { settingsOpen = true },
                 modifier = modifier,
                 createMap = if (consent.useOpenFreeMap) {
-                    { area -> RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area) }
+                    { area ->
+                        // No runner yet, so nothing to follow: the map can be moved freely, with no button to go back.
+                        RunMap(runner = null, zombies = emptyList(), route = emptyList(), modifier = area, followRunner = false)
+                    }
                 } else null,
                 scoreboard = boardState.toScoreboard(displayName),
                 onRetryScoreboard = { board.show(boardState.mode) },
@@ -149,6 +153,8 @@ fun RunZApp(
                 val startAt = remember(consent.useOpenFreeMap) {
                     startSpotIfMapAllowed(consent.useOpenFreeMap) { lastKnownSpot(context) }
                 }
+                // How far the runner turned the map, so Berk's arrow on it still points the right way.
+                var mapBearing by remember { mutableFloatStateOf(0f) }
                 RunScreen(
                     state = snapshot.state,
                     runner = snapshot.runner,
@@ -180,8 +186,10 @@ fun RunZApp(
                             modifier = area,
                             startAt = startAt,
                             target = snapshot.chase?.target,
+                            onBearingChange = { mapBearing = it },
                         )
                     } else null,
+                    mapBearingDeg = mapBearing,
                 )
             }
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.

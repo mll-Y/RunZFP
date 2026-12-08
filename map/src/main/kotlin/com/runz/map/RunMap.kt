@@ -1,6 +1,8 @@
 package com.runz.map
 
 import android.graphics.Color
+import android.graphics.PointF
+import android.view.Gravity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,11 +12,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -26,6 +35,7 @@ import com.runz.core.Zombie
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
@@ -56,6 +66,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
+import kotlin.math.abs
 
 /** How the map looks, and where its pictures (tiles) come from. */
 object MapStyle {
@@ -82,11 +93,14 @@ private const val ZOMBIE_GLOW = "zombie-glow"
 /** The goal's ring, the same blue as the objective on Berk's run screen. */
 private val GOAL_BLUE: Int get() = Color.rgb(0x19, 0x76, 0xD2)
 
-/** How close the map starts: about a few streets around the runner. */
-private const val ZOOM = MapCamera.RUN_ZOOM
+/** How long the map takes to go back to the runner or the whole route after the button, in milliseconds. */
+private const val BACK_MS = 500
 
 /** The space around the route on the summary, in dp, so the line doesn't touch the edges. */
 private const val FIT_PADDING_DP = 24
+
+/** The compass's distance from the map's top-left corner, in dp, the same as the corner button's. */
+private const val COMPASS_MARGIN_DP = 12
 
 /**
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
@@ -96,6 +110,11 @@ private const val FIT_PADDING_DP = 24
  * summary), it shows the whole route instead. Without a runner or a route, it shows the whole of the Netherlands.
  * The dots move smoothly from one GPS position to the next instead of jumping (MapGlide).
  * [startAt] is where the map starts before the runner's first position: where the phone last knew it was.
+ *
+ * The runner can look around (Rafiq, 8 Dec 2026): dragging the map with one finger stops it following them, and a
+ * button in the corner brings it back. Pinching and twisting keep it on the runner. A twisted map shows MapLibre's
+ * compass (top left), which turns it back to north when tapped. Tilting is off. The rules are in MapCamera.
+ * [onBearingChange] tells how far the map is turned, clockwise from north, so Berk's arrow can turn with it.
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -115,6 +134,7 @@ fun RunMap(
     fitRoute: Boolean = false,
     startAt: Fix? = null,
     target: ChaseTarget? = null,
+    onBearingChange: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val mapView = remember {
@@ -127,6 +147,20 @@ fun RunMap(
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     val fitPaddingPx = with(LocalDensity.current) { FIT_PADDING_DP.dp.roundToPx() }
+
+    // Where the map looks against where it belongs, and whether something other than following moves it now: a
+    // finger, the compass or the button. Following waits for that, or it would undo the move halfway.
+    val home = when {
+        fitRoute -> MapCamera.Home.Route
+        followRunner -> MapCamera.Home.Runner
+        else -> MapCamera.Home.None
+    }
+    var look by remember { mutableStateOf(MapCamera.Look(home)) }
+    var moving by remember { mutableStateOf(false) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val currentRoute by rememberUpdatedState(route)
+    val bearingChange by rememberUpdatedState(onBearingChange)
+    val compassMarginPx = with(LocalDensity.current) { COMPASS_MARGIN_DP.dp.roundToPx() }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -151,6 +185,44 @@ fun RunMap(
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { loaded ->
+            loaded.uiSettings.isTiltGesturesEnabled = false
+            // Top left, because Berk's arrow is in the top right of the run map.
+            loaded.uiSettings.compassGravity = Gravity.TOP or Gravity.START
+            loaded.uiSettings.setCompassMargins(compassMarginPx, compassMarginPx, compassMarginPx, compassMarginPx)
+            // How far the map is turned, for Berk's arrow: during a twist each whole degree, and exactly at the end.
+            // The app starts from north up.
+            var toldBearing = 0.0
+            fun tellBearing(exactly: Boolean) {
+                val bearing = loaded.cameraPosition.bearing
+                if (bearing != toldBearing && (exactly || abs(bearing - toldBearing) >= 1.0)) {
+                    toldBearing = bearing
+                    bearingChange(bearing.toFloat())
+                }
+            }
+            loaded.addOnCameraMoveListener { tellBearing(exactly = false) }
+            var byFinger = false
+            loaded.addOnCameraMoveStartedListener { reason ->
+                moving = true
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    byFinger = true
+                    look = look.touched(MapCamera.Touch.Other)
+                }
+            }
+            loaded.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+                override fun onMoveBegin(detector: MoveGestureDetector) {
+                    if (detector.pointersCount == 1) look = look.touched(MapCamera.Touch.Drag)
+                }
+
+                override fun onMove(detector: MoveGestureDetector) = Unit
+
+                override fun onMoveEnd(detector: MoveGestureDetector) = Unit
+            })
+            loaded.addOnCameraIdleListener {
+                if (byFinger) look = look.settled(loaded.cameraPosition.zoom)
+                byFinger = false
+                moving = false
+                tellBearing(exactly = true)
+            }
             loaded.setStyle(Style.Builder().fromUri(MapStyle.TILES)) { style ->
                 addRunLayers(style)
                 map = loaded
@@ -194,24 +266,57 @@ fun RunMap(
         }
     }
 
-    // The dots, and the map following the runner, every frame of a glide.
+    // While the map follows the runner, pinching, twisting and the compass turn it around them, not around the fingers.
+    LaunchedEffect(map, look.follows, size) {
+        val loaded = map ?: return@LaunchedEffect
+        val middle = PointF(size.width / 2f, size.height / 2f)
+        loaded.uiSettings.focalPoint = if (look.follows && size != IntSize.Zero) middle else null
+    }
+
+    // The dots, and the map following the runner at their zoom, every frame of a glide.
     LaunchedEffect(map) {
         val loaded = map ?: return@LaunchedEffect
         snapshotFlow {
             val t = glide.value
-            MapGlide.runner(fromRunner, toRunner, t) to MapGlide.zombies(fromZombies, toZombies, t)
-        }.collect { (shownRunner, shownZombies) ->
+            val follow = look.follows && !moving
+            Frame(MapGlide.runner(fromRunner, toRunner, t), MapGlide.zombies(fromZombies, toZombies, t), follow, look.zoom)
+        }.collect { frame ->
             val style = loaded.style ?: return@collect
-            style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(shownZombies))
-            style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(shownRunner))
-            if (shownRunner != null && followRunner && !fitRoute) {
-                loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(shownRunner.lat, shownRunner.lon), ZOOM))
+            style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(frame.zombies))
+            style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(frame.runner))
+            if (frame.runner != null && frame.follow) {
+                loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(frame.runner.lat, frame.runner.lon), frame.zoom))
             }
         }
     }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    Box(modifier) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().onSizeChanged { size = it })
+        if (look.away) {
+            MapBackButton(
+                home = home,
+                onClick = back@{
+                    val loaded = map ?: return@back
+                    look = look.back()
+                    if (home == MapCamera.Home.Runner) {
+                        // Back on the runner, at the zoom they had while it followed them. The twist stays.
+                        val at = MapGlide.runner(fromRunner, toRunner, glide.value) ?: return@back
+                        val update = CameraUpdateFactory.newLatLngZoom(LatLng(at.lat, at.lon), look.zoom)
+                        loaded.easeCamera(update, BACK_MS)
+                    } else {
+                        val area = MapCamera.bounds(currentRoute) ?: return@back
+                        val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
+                        loaded.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPaddingPx), BACK_MS)
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            )
+        }
+    }
 }
+
+/** What one frame of a glide shows, and whether the map moves along with the runner, at which zoom. */
+private data class Frame(val runner: Fix?, val zombies: List<Zombie>, val follow: Boolean, val zoom: Double)
 
 /** The route first, then the goal and its name, then the zombies' glow and dots, then the runner on top. */
 private fun addRunLayers(style: Style) {
