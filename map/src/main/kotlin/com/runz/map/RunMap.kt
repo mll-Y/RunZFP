@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.view.Gravity
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -15,14 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -31,6 +36,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.runz.core.ChaseTarget
 import com.runz.core.Fix
+import com.runz.core.Geo
 import com.runz.core.Zombie
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -53,6 +59,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
@@ -71,6 +78,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** How the map looks, and where its pictures (tiles) come from. */
 object MapStyle {
@@ -95,6 +103,26 @@ private const val TARGET_LABEL = "target-label"
 private const val ZOMBIE_GLOW = "zombie-glow"
 private const val CATCH_ZONE = "catch-zone"
 private const val CATCH_ZONE_EDGE = "catch-zone-edge"
+private const val RUNNER_GLOW = "runner-glow"
+private val RUNNER_RINGS = listOf("runner-ring-1", "runner-ring-2")
+
+/** The zombies' and the pulse's red. */
+private val ZOMBIE_RED: Int get() = Color.rgb(229, 57, 53)
+
+/** The soft red glow around the runner while the pulse runs, as on runz.site (28% in the middle, fading out). */
+private const val RUNNER_GLOW_OPACITY = 0.28f
+private const val RUNNER_GLOW_DP = 70f
+
+/** The pulse's rings are redrawn at most this often, in milliseconds (about 30 times a second), to spare the battery. */
+private const val PULSE_FRAME_MS = 33L
+
+/** How far in from the map's edge the arrow's middle and the edge marker sit, in dp, and the arrow's half size. */
+private const val ARROW_INSET_DP = 44
+private const val MARKER_INSET_DP = 14
+private const val ARROW_HALF_DP = 16
+
+/** How long the pointers take to fade out once the goal is on the map, or back in, in milliseconds. */
+private const val POINTERS_FADE_MS = 300
 
 /** The goal's ring, the same blue as the objective on Berk's run screen. */
 private val GOAL_BLUE: Int get() = Color.rgb(0x19, 0x76, 0xD2)
@@ -110,7 +138,9 @@ private const val COMPASS_MARGIN_DP = 12
 
 /**
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
- * route so far as a line. Each zombie has a soft red glow, the look of Berk's radar (#48). The [target], the next
+ * route so far as a line, plain dots without a white outline (Rafiq, 8 Dec 2026). Each zombie has a soft red glow,
+ * the look of Berk's radar (#48). During a run, a red pulse ripples out from the runner as on runz.site, quicker as the
+ * nearest zombie comes closer (MapPulse). The [target], the next
  * supply, the warehouse or the safehouse, shows as a white dot in a blue ring with its name under it. Around the
  * runner, a faint red circle shows the [catchZoneM]: a zombie inside it is close enough to catch them, so a catch
  * never looks like it came from a distance. While [followRunner] is on, the map moves along with the runner. With
@@ -122,7 +152,12 @@ private const val COMPASS_MARGIN_DP = 12
  * The runner can look around (Rafiq, 8 Dec 2026): dragging the map with one finger stops it following them, and a
  * button in the corner brings it back. Pinching and twisting keep it on the runner. A twisted map shows MapLibre's
  * compass (top left), which turns it back to north when tapped. Tilting is off. The rules are in MapCamera.
- * [onBearingChange] tells how far the map is turned, clockwise from north, so Berk's arrow can turn with it.
+ * [onBearingChange] tells how far the map is turned, clockwise from north.
+ *
+ * With [goalArrow] (the run screen passes Berk's arrow), two pointers lead to the [target] while it's off the map
+ * (MapPointers): the arrow, on the edge in the goal's direction from the middle of the map, so scrolling the way it
+ * points brings the goal into view; and a blue edge marker where the line from the runner to the goal leaves the map.
+ * Both fade out while the goal is on the map.
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -144,6 +179,7 @@ fun RunMap(
     target: ChaseTarget? = null,
     catchZoneM: Double? = null,
     onBearingChange: (Float) -> Unit = {},
+    goalArrow: (@Composable (Modifier, Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mapView = remember {
@@ -170,6 +206,36 @@ fun RunMap(
     val currentRoute by rememberUpdatedState(route)
     val bearingChange by rememberUpdatedState(onBearingChange)
     val compassMarginPx = with(LocalDensity.current) { COMPASS_MARGIN_DP.dp.roundToPx() }
+
+    // The goal's two pointers (MapPointers), worked out on the screen whenever the map or the runner moves.
+    val pointing = goalArrow != null && !fitRoute
+    val currentTarget by rememberUpdatedState(target)
+    var shownRunner by remember { mutableStateOf(runner) }
+    var placed by remember { mutableStateOf<MapPointers.Placed?>(null) }
+    val density = LocalDensity.current
+    val arrowInsetPx = with(density) { ARROW_INSET_DP.dp.toPx() }
+    val markerInsetPx = with(density) { MARKER_INSET_DP.dp.toPx() }
+    val arrowHalfPx = with(density) { ARROW_HALF_DP.dp.roundToPx() }
+    fun placePointers(loaded: MapLibreMap) {
+        val goal = currentTarget
+        if (!pointing || goal == null || size == IntSize.Zero) {
+            placed = null
+            return
+        }
+        // Where the goal and the runner are on the screen, also when that's off the map. This takes the map's turn
+        // into account, so a twisted map needs nothing extra.
+        val screen = loaded.projection
+        val goalAt = screen.toScreenLocation(LatLng(goal.lat, goal.lon))
+        val runnerAt = shownRunner?.let { screen.toScreenLocation(LatLng(it.lat, it.lon)) }
+        placed = MapPointers.place(
+            width = size.width.toFloat(),
+            height = size.height.toFloat(),
+            runner = runnerAt?.let { MapPointers.Point(it.x, it.y) },
+            goal = MapPointers.Point(goalAt.x, goalAt.y),
+            arrowInset = arrowInsetPx,
+            markerInset = markerInsetPx,
+        )
+    }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -208,7 +274,10 @@ fun RunMap(
                     bearingChange(bearing.toFloat())
                 }
             }
-            loaded.addOnCameraMoveListener { tellBearing(exactly = false) }
+            loaded.addOnCameraMoveListener {
+                tellBearing(exactly = false)
+                placePointers(loaded)
+            }
             var byFinger = false
             loaded.addOnCameraMoveStartedListener { reason ->
                 moving = true
@@ -231,6 +300,7 @@ fun RunMap(
                 byFinger = false
                 moving = false
                 tellBearing(exactly = true)
+                placePointers(loaded)
             }
             loaded.setStyle(Style.Builder().fromUri(MapStyle.TILES)) { style ->
                 addRunLayers(style)
@@ -259,8 +329,15 @@ fun RunMap(
 
     // The goal moves only when the runner reaches it and the next one shows.
     LaunchedEffect(map, target) {
-        val style = map?.style ?: return@LaunchedEffect
+        val loaded = map ?: return@LaunchedEffect
+        val style = loaded.style ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(TARGET)?.setGeoJson(MapGeoJson.target(target))
+        placePointers(loaded)
+    }
+
+    // The pointers' places depend on the map's size too.
+    LaunchedEffect(map, size) {
+        map?.let { placePointers(it) }
     }
 
     // The route line and the summary's view change only with a new position.
@@ -297,14 +374,58 @@ fun RunMap(
             style.getSourceAs<GeoJsonSource>(CATCH_ZONE)?.setGeoJson(MapGeoJson.catchZone(frame.runner, frame.catchZoneM))
             style.getSourceAs<GeoJsonSource>(ZOMBIES)?.setGeoJson(MapGeoJson.zombies(frame.zombies))
             style.getSourceAs<GeoJsonSource>(RUNNER)?.setGeoJson(MapGeoJson.runner(frame.runner))
+            shownRunner = frame.runner
             if (frame.runner != null && frame.follow) {
                 loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(frame.runner.lat, frame.runner.lon), frame.zoom))
+            }
+            placePointers(loaded) // the runner moved, also when the map stays put
+        }
+    }
+
+    // The red pulse around the runner during a run (MapPulse): the glow, and two rings rippling out half a ripple
+    // apart, quicker as the nearest zombie comes closer. Not on the summary's whole route, nor before the first fix.
+    val nearestM by rememberUpdatedState(nearestZombieM(toRunner, toZombies))
+    val pulsing = runner != null && !fitRoute
+    LaunchedEffect(map, pulsing) {
+        val style = map?.style ?: return@LaunchedEffect
+        style.getLayer(RUNNER_GLOW)?.setProperties(circleOpacity(if (pulsing) RUNNER_GLOW_OPACITY else 0f))
+        val rings = RUNNER_RINGS.mapNotNull { style.getLayer(it) }
+        if (!pulsing) {
+            rings.forEach { it.setProperties(circleStrokeOpacity(0f)) }
+            return@LaunchedEffect
+        }
+        // The ripple goes on from where it is when its pace changes, so it never jumps.
+        var phase = 0f
+        var last = withFrameMillis { it }
+        var drawnAt = 0L
+        while (true) {
+            val now = withFrameMillis { it }
+            phase = (phase + (now - last).toFloat() / MapPulse.periodMs(nearestM)) % 1f
+            last = now
+            if (now - drawnAt < PULSE_FRAME_MS) continue
+            drawnAt = now
+            rings.forEachIndexed { i, layer ->
+                val ring = MapPulse.ring((phase + i * 0.5f) % 1f)
+                layer.setProperties(circleRadius(ring.radiusDp), circleStrokeOpacity(ring.opacity))
             }
         }
     }
 
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().onSizeChanged { size = it })
+        val shown = placed
+        val pointersAlpha by animateFloatAsState(
+            targetValue = if (shown != null && !shown.goalOnMap) 1f else 0f,
+            animationSpec = tween(POINTERS_FADE_MS),
+            label = "pointers",
+        )
+        if (shown != null && goalArrow != null) {
+            GoalEdgeMarker(shown.marker, Modifier.fillMaxSize().graphicsLayer { alpha = pointersAlpha })
+            val arrowAt = Modifier.offset {
+                IntOffset(shown.arrow.at.x.roundToInt() - arrowHalfPx, shown.arrow.at.y.roundToInt() - arrowHalfPx)
+            }
+            goalArrow(arrowAt.graphicsLayer { alpha = pointersAlpha }, shown.arrow.angleDeg)
+        }
         if (look.away) {
             MapBackButton(
                 home = home,
@@ -328,6 +449,10 @@ fun RunMap(
     }
 }
 
+/** How far the nearest zombie is from the runner, in metres, or null without a runner or zombies. */
+private fun nearestZombieM(runner: Fix?, zombies: List<Zombie>): Double? =
+    runner?.let { at -> zombies.minOfOrNull { Geo.distanceM(at.lat, at.lon, it.lat, it.lon) } }
+
 /** What one frame of a glide shows, and whether the map moves along with the runner, at which zoom. */
 private data class Frame(
     val runner: Fix?,
@@ -337,13 +462,27 @@ private data class Frame(
     val catchZoneM: Double?,
 )
 
-/** The route first, then the catch zone, the goal and its name, then the zombies' glow and dots, the runner on top. */
+/**
+ * The route first, then the catch zone, the runner's pulse, the goal and its name, then the zombies' glow and dots,
+ * and the runner on top. The pulse starts hidden: the drawing above shows it during a run.
+ */
 private fun addRunLayers(style: Style) {
     style.addSource(GeoJsonSource(ROUTE, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(CATCH_ZONE, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(TARGET, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(ZOMBIES, MapGeoJson.EMPTY))
     style.addSource(GeoJsonSource(RUNNER, MapGeoJson.EMPTY))
+    val pulseLayers = listOf(
+        CircleLayer(RUNNER_GLOW, RUNNER).withProperties(
+            circleColor(ZOMBIE_RED), circleRadius(RUNNER_GLOW_DP), circleBlur(1f), circleOpacity(0f),
+        ),
+    ) + RUNNER_RINGS.map { ring ->
+        // Only the outline: a thin red ring, as on runz.site.
+        CircleLayer(ring, RUNNER).withProperties(
+            circleOpacity(0f), circleRadius(MapPulse.RING_DP), circleStrokeColor(ZOMBIE_RED), circleStrokeWidth(2f),
+            circleStrokeOpacity(0f),
+        )
+    }
     style.addLayer(LineLayer(ROUTE, ROUTE).withProperties(lineColor(Color.rgb(30, 111, 217)), lineWidth(4f)))
     style.addLayer(FillLayer(CATCH_ZONE, CATCH_ZONE).withProperties(fillColor(Color.rgb(229, 57, 53)), fillOpacity(0.12f)))
     style.addLayer(
@@ -351,6 +490,7 @@ private fun addRunLayers(style: Style) {
             lineColor(Color.rgb(229, 57, 53)), lineOpacity(0.6f), lineWidth(1.5f),
         ),
     )
+    pulseLayers.forEach { style.addLayer(it) }
     style.addLayer(
         CircleLayer(TARGET, TARGET).withProperties(
             circleColor(Color.WHITE), circleRadius(8f), circleStrokeColor(GOAL_BLUE), circleStrokeWidth(5f),
@@ -374,17 +514,17 @@ private fun addRunLayers(style: Style) {
     // 43 px around an 18 px dot).
     style.addLayer(
         CircleLayer(ZOMBIE_GLOW, ZOMBIES).withProperties(
-            circleColor(Color.rgb(229, 57, 53)), circleRadius(28f), circleBlur(0.9f), circleOpacity(0.75f),
+            circleColor(ZOMBIE_RED), circleRadius(28f), circleBlur(0.9f), circleOpacity(0.75f),
         ),
     )
     style.addLayer(
         CircleLayer(ZOMBIES, ZOMBIES).withProperties(
-            circleColor(Color.rgb(229, 57, 53)), circleRadius(9f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
+            circleColor(ZOMBIE_RED), circleRadius(9f),
         ),
     )
     style.addLayer(
         CircleLayer(RUNNER, RUNNER).withProperties(
-            circleColor(Color.rgb(30, 111, 217)), circleRadius(10f), circleStrokeColor(Color.WHITE), circleStrokeWidth(3f),
+            circleColor(Color.rgb(30, 111, 217)), circleRadius(10f),
         ),
     )
 }

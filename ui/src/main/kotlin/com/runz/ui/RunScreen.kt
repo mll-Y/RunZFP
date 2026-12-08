@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.StrokeJoin
  *
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
  *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
- * @param mapBearingDeg how far the runner turned the map, in degrees clockwise from north, so the arrow turns with it.
  * @param caughtRecently a zombie caught the runner a moment ago: the screen says so for a few seconds, with the lives
  *  left, instead of only for the one GPS position the catch happened on.
  *
@@ -83,7 +82,6 @@ fun RunScreen(
     suppliesTotal: Int = 5,
     safehouseRemainingM: Double = 0.0,
     map: (@Composable (Modifier) -> Unit)? = null,
-    mapBearingDeg: Float = 0f,
     caughtRecently: Boolean = chase?.caught == true,
 ) {
     val isPaused = state == RunState.Paused
@@ -130,13 +128,14 @@ fun RunScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                // Berk's arrow (#48), pointing from the runner to the next supply, the warehouse or the safehouse,
-                // which are often off the map. The runner can turn the map, so the arrow turns with it.
+                // Berk's arrow (#48) on the radar, pointing from the runner to the next supply, the warehouse or the
+                // safehouse. On the real map, the map places it itself (RunMap's goalArrow): it moves along the edge
+                // as the runner scrolls, so here it's only for the radar, which can't be scrolled or turned.
                 val target = chase?.target
-                if (runner != null && target != null) {
+                if (map == null && runner != null && target != null) {
                     SupplyArrow(
                         modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                        angleDeg = arrowDeg(Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon), mapBearingDeg),
+                        angleDeg = arrowDeg(Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon), 0f),
                     )
                 }
             }

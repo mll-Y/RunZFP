@@ -7,7 +7,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +37,7 @@ import com.runz.ui.Scoreboard
 import com.runz.ui.ShareStatus
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
+import com.runz.ui.SupplyArrow
 import com.runz.ui.gamemodeName
 
 /**
@@ -159,8 +159,6 @@ fun RunZApp(
                 val startAt = remember(consent.useOpenFreeMap) {
                     startSpotIfMapAllowed(consent.useOpenFreeMap) { lastKnownSpot(context) }
                 }
-                // How far the runner turned the map, so Berk's arrow on it still points the right way.
-                var mapBearing by remember { mutableFloatStateOf(0f) }
                 RunScreen(
                     state = snapshot.state,
                     runner = snapshot.runner,
@@ -194,10 +192,10 @@ fun RunZApp(
                             startAt = startAt,
                             target = snapshot.chase?.target,
                             catchZoneM = snapshot.chase?.catchZoneM,
-                            onBearingChange = { mapBearing = it },
+                            // Berk's arrow, placed by the map on its edge, pointing the way to the goal.
+                            goalArrow = { at, angleDeg -> SupplyArrow(modifier = at, angleDeg = angleDeg) },
                         )
                     } else null,
-                    mapBearingDeg = mapBearing,
                 )
             }
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
