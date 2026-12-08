@@ -2,6 +2,7 @@ package com.runz.map
 
 import android.graphics.Color
 import android.graphics.PointF
+import android.view.Gravity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -65,6 +66,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
+import kotlin.math.abs
 
 /** How the map looks, and where its pictures (tiles) come from. */
 object MapStyle {
@@ -97,6 +99,9 @@ private const val BACK_MS = 500
 /** The space around the route on the summary, in dp, so the line doesn't touch the edges. */
 private const val FIT_PADDING_DP = 24
 
+/** The compass's distance from the map's top-left corner, in dp, the same as the corner button's. */
+private const val COMPASS_MARGIN_DP = 12
+
 /**
  * The map before, during and after a run (FR-01, FR-05): the runner as a blue dot, the zombies as red dots, and the
  * route so far as a line. Each zombie has a soft red glow, the look of Berk's radar (#48). The [target], the next
@@ -108,7 +113,8 @@ private const val FIT_PADDING_DP = 24
  *
  * The runner can look around (Rafiq, 8 Dec 2026): dragging the map with one finger stops it following them, and a
  * button in the corner brings it back. Pinching and twisting keep it on the runner. A twisted map shows MapLibre's
- * compass, which turns it back to north when tapped. Tilting is off. The rules are in MapCamera.
+ * compass (top left), which turns it back to north when tapped. Tilting is off. The rules are in MapCamera.
+ * [onBearingChange] tells how far the map is turned, clockwise from north, so Berk's arrow can turn with it.
  *
  * The app passes it into the map slots of Berk's screens (app/RunZApp.kt): the Create Game box, the Run screen and
  * the Summary. The dots are plain placeholders. TODO(Berk): your marker designs (zombie heads with a catch circle,
@@ -128,6 +134,7 @@ fun RunMap(
     fitRoute: Boolean = false,
     startAt: Fix? = null,
     target: ChaseTarget? = null,
+    onBearingChange: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val mapView = remember {
@@ -152,6 +159,8 @@ fun RunMap(
     var moving by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val currentRoute by rememberUpdatedState(route)
+    val bearingChange by rememberUpdatedState(onBearingChange)
+    val compassMarginPx = with(LocalDensity.current) { COMPASS_MARGIN_DP.dp.roundToPx() }
 
     // MapView has to follow the screen's lifecycle, or it keeps drawing in the background.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -177,6 +186,19 @@ fun RunMap(
     DisposableEffect(mapView) {
         mapView.getMapAsync { loaded ->
             loaded.uiSettings.isTiltGesturesEnabled = false
+            // Top left, because Berk's arrow is in the top right of the run map.
+            loaded.uiSettings.compassGravity = Gravity.TOP or Gravity.START
+            loaded.uiSettings.setCompassMargins(compassMarginPx, compassMarginPx, compassMarginPx, compassMarginPx)
+            // How far the map is turned, for Berk's arrow: during a twist each whole degree, and exactly at the end.
+            var toldBearing = loaded.cameraPosition.bearing
+            fun tellBearing(exactly: Boolean) {
+                val bearing = loaded.cameraPosition.bearing
+                if (bearing != toldBearing && (exactly || abs(bearing - toldBearing) >= 1.0)) {
+                    toldBearing = bearing
+                    bearingChange(bearing.toFloat())
+                }
+            }
+            loaded.addOnCameraMoveListener { tellBearing(exactly = false) }
             var byFinger = false
             loaded.addOnCameraMoveStartedListener { reason ->
                 moving = true
@@ -198,6 +220,7 @@ fun RunMap(
                 if (byFinger) look = look.settled(loaded.cameraPosition.zoom)
                 byFinger = false
                 moving = false
+                tellBearing(exactly = true)
             }
             loaded.setStyle(Style.Builder().fromUri(MapStyle.TILES)) { style ->
                 addRunLayers(style)

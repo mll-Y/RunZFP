@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -152,6 +153,8 @@ fun RunZApp(
                 val startAt = remember(consent.useOpenFreeMap) {
                     startSpotIfMapAllowed(consent.useOpenFreeMap) { lastKnownSpot(context) }
                 }
+                // How far the runner turned the map, so Berk's arrow on it still points the right way.
+                var mapBearing by remember { mutableFloatStateOf(0f) }
                 RunScreen(
                     state = snapshot.state,
                     runner = snapshot.runner,
@@ -183,8 +186,10 @@ fun RunZApp(
                             modifier = area,
                             startAt = startAt,
                             target = snapshot.chase?.target,
+                            onBearingChange = { mapBearing = it },
                         )
                     } else null,
+                    mapBearingDeg = mapBearing,
                 )
             }
             // The whole route, with the runner's end point. The route is in memory only and gone at Reset.
