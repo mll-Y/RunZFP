@@ -108,9 +108,23 @@ class MapPointersTest {
         val justAbove = Point(500f, -10f)
         assertFalse(place(runner = Point(500f, 1000f), goal = justAbove)!!.goalOnMap)
         val placed = MapPointers.place(
-            all, Point(500f, 1000f), justAbove, arrowInset = 100f, markerInset = 20f, goalNearEdge = 30f,
+            all, Point(500f, 1000f), justAbove, arrowInset = 100f, markerInset = 20f, goalShows = all.inset(-30f),
         )!!
         assertTrue(placed.goalOnMap)
+    }
+
+    @Test
+    fun aGoalHiddenUnderTheBottomBarStillHasItsPointers() {
+        // The bottom 250 px are covered by the run's buttons; the goal is 20 px under their top edge.
+        val area = MapPointers.Area(0f, 0f, width, height - 250f)
+        val placed = MapPointers.place(area, Point(500f, 1000f), Point(900f, 1770f), arrowInset = 100f, markerInset = 20f)!!
+        assertFalse(placed.goalOnMap)
+        // Just above the buttons, but with half its icon behind them: still not shown, when the map asks for a clear icon.
+        val clear = area.copy(bottom = area.bottom - 40f)
+        val halfHidden = MapPointers.place(
+            area, Point(500f, 1000f), Point(900f, 1730f), arrowInset = 100f, markerInset = 20f, goalShows = clear,
+        )!!
+        assertFalse(halfHidden.goalOnMap)
     }
 
     @Test

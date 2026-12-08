@@ -127,11 +127,14 @@ private const val ARROW_HALF_DP = 16
 
 /**
  * How far the edge marker's middle stays from the map's corners, in dp, so its whole arc stays on the map (half the arc,
- * plus its glow), and how far off the map the goal may be and still count as on it, so the pointers fade out once its
- * ring and name show.
+ * plus its glow), and how far past the screen's own edges the goal may be and still count as on the map, so the
+ * pointers fade out once its icon and name show. Not under the run's text or buttons: hidden there.
  */
 private const val MARKER_CORNER_GAP_DP = 34
 private const val GOAL_NEAR_EDGE_DP = 22
+
+/** How far clear of the run's text and buttons the goal must be to count as shown, in dp: half its 30 dp icon. */
+private const val GOAL_CLEAR_DP = 15
 
 /** How long the pointers take to fade out once the goal is on the map, or back in, in milliseconds. */
 private const val POINTERS_FADE_MS = 300
@@ -252,6 +255,7 @@ fun RunMap(
     val arrowHalfPx = with(density) { ARROW_HALF_DP.dp.roundToPx() }
     val markerCornerGapPx = with(density) { MARKER_CORNER_GAP_DP.dp.toPx() }
     val goalNearEdgePx = with(density) { GOAL_NEAR_EDGE_DP.dp.toPx() }
+    val goalClearPx = with(density) { GOAL_CLEAR_DP.dp.toPx() }
     fun placePointers(loaded: MapLibreMap) {
         runnerPx = shownRunner?.takeIf { size != IntSize.Zero }?.let {
             val at = loaded.projection.toScreenLocation(LatLng(it.lat, it.lon))
@@ -272,14 +276,24 @@ fun RunMap(
         }
         val runnerAt = shownRunner?.let { screen.toScreenLocation(LatLng(it.lat, it.lon)) }
         val c = currentCovered
+        // The goal counts as shown a little past the screen's own edges, where its icon and name already show. Next to
+        // the run's text or buttons only once its whole icon is clear of them: behind them it's hidden, and the round
+        // pause button pokes up into the map.
+        fun widen(coveredBy: Float) = if (coveredBy > 0f) -goalClearPx else goalNearEdgePx
+        val area = MapPointers.Area(c.left, c.top, size.width - c.right, size.height - c.bottom)
         placed = MapPointers.place(
-            area = MapPointers.Area(c.left, c.top, size.width - c.right, size.height - c.bottom),
+            area = area,
             runner = runnerAt?.let { MapPointers.Point(it.x, it.y) },
             goal = MapPointers.Point(goalAt.x, goalAt.y),
             arrowInset = arrowInsetPx,
             markerInset = markerInsetPx,
             markerCornerGap = markerCornerGapPx,
-            goalNearEdge = goalNearEdgePx,
+            goalShows = MapPointers.Area(
+                area.left - widen(c.left),
+                area.top - widen(c.top),
+                area.right + widen(c.right),
+                area.bottom + widen(c.bottom),
+            ),
         )
     }
 

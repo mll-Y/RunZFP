@@ -50,7 +50,9 @@ object MapPointers {
      * @param arrowInset how far in from the map's edge the arrow's middle sits; [markerInset] the same for the marker.
      * @param markerCornerGap how far the marker's middle stays from the corners, so the whole of it stays on the map:
      *  near a corner it stops there, still pointing the exact way.
-     * @param goalNearEdge how far off the map the goal can be and still count as on it: its ring and name show then.
+     * @param goalShows where the goal counts as on the map, so the pointers fade out: [area] by default. The run map
+     *  widens it a little at the screen's own edges, where the goal's icon and name already show, but not under the
+     *  screen's text or buttons, where it's hidden.
      * @return null when there's no goal or no map size yet.
      */
     fun place(
@@ -60,7 +62,7 @@ object MapPointers {
         arrowInset: Float,
         markerInset: Float,
         markerCornerGap: Float = 0f,
-        goalNearEdge: Float = 0f,
+        goalShows: Area = area,
     ): Placed? {
         if (goal == null || area.right <= area.left || area.bottom <= area.top) return null
         val middle = area.middle
@@ -68,7 +70,7 @@ object MapPointers {
         // From the runner while they're on the map, else from the middle, but always in the runner's direction.
         val from = runner?.takeIf { area.contains(it) } ?: middle
         val marker = edge(from, towards(runner ?: middle, goal), area.inset(markerInset), markerCornerGap) ?: arrow
-        return Placed(arrow, marker, goalOnMap = area.inset(-goalNearEdge).contains(goal))
+        return Placed(arrow, marker, goalOnMap = goalShows.contains(goal))
     }
 
     private fun towards(from: Point, to: Point) = Point(to.x - from.x, to.y - from.y)
