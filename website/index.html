@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Only this site's own files; the leaderboard may only be fetched over HTTPS. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>RunZ – Outrun the horde</title>
+  <meta name="description" content="RunZ is an Android running game. Go for a real run while zombies close in on your GPS position.">
+  <meta name="theme-color" content="#0d0d0f">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Main">
+      <a class="brand" href="#top" aria-label="RunZ home">
+        <img src="assets/logo.svg" alt="" width="32" height="32">
+        <span>Run<span class="accent">Z</span></span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+        <span class="sr-only">Menu</span>
+        <span class="bars" aria-hidden="true"></span>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="#how">How to play</a></li>
+        <li><a href="#modes">Game modes</a></li>
+        <li><a href="#leaderboard">Leaderboard</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a class="btn btn-small download-link" href="#download" data-download>Download RunZ</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow eyebrow-alert"><span class="blink" aria-hidden="true">●</span> Outbreak detected · Android running game</p>
+          <h1 class="glitch">Run like<br>they're <span class="accent drip-text">right behind you.</span></h1>
+          <p class="lead">
+            RunZ turns your real run into a zombie chase. Head outside, hit Start, and watch red dots close in on
+            your GPS position. Keep moving, keep your lives, and see how long you survive.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-big download-link" href="#download" data-download>Download RunZ</a>
+            <a class="btn btn-ghost" href="#how">How it works</a>
+          </div>
+          <p class="download-note" data-download-note hidden></p>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <svg viewBox="0 0 400 400" class="radar" role="presentation">
+            <defs>
+              <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#e3262f" stop-opacity=".28"/>
+                <stop offset="100%" stop-color="#e3262f" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="400" height="400" rx="28" fill="#141417"/>
+            <g stroke="#26262b" stroke-width="10" stroke-linecap="round" fill="none">
+              <path d="M-10 120 H410"/><path d="M-10 290 H410"/>
+              <path d="M110 -10 V410"/><path d="M300 -10 V410"/>
+              <path d="M-10 410 L410 30" stroke-width="7"/>
+            </g>
+            <path class="route" d="M200 400 V290 H110 V200 L200 200" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="8 8" stroke-linecap="round" opacity=".55"/>
+            <circle cx="200" cy="200" r="150" fill="url(#glow)"/>
+            <circle class="ring" cx="200" cy="200" r="60" fill="none" stroke="#e3262f" stroke-width="2"/>
+            <circle class="ring ring-2" cx="200" cy="200" r="60" fill="none" stroke="#e3262f" stroke-width="2"/>
+            <g class="zombie z1"><circle cx="62" cy="70" r="11" fill="#e3262f"/></g>
+            <g class="zombie z2"><circle cx="350" cy="110" r="11" fill="#e3262f"/></g>
+            <g class="zombie z3"><circle cx="330" cy="345" r="11" fill="#e3262f"/></g>
+            <circle cx="200" cy="200" r="15" fill="#fff"/>
+            <circle cx="200" cy="200" r="6" fill="#0d0d0f"/>
+          </svg>
+          <div class="hud">
+            <span class="hud-item"><span class="hud-label">Survived</span> <strong>12:47</strong></span>
+            <span class="hud-item hud-warn"><span class="hud-label">Nearest</span> <strong>38 m</strong></span>
+            <span class="hud-item hearts"><span class="hud-label">Lives</span> <strong>♥ ♥ <span class="lost">♥</span></strong></span>
+          </div>
+          <p class="visual-caption">Illustration</p>
+        </div>
+      </div>
+
+      <div class="fog" aria-hidden="true"><span></span><span></span></div>
+
+      <!-- Hands reaching out of the ground: decorative only -->
+      <svg class="hands" viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+        <g fill="#060607">
+          <path class="hand h1" d="M120 160 L124 96 L112 70 L108 40 L116 38 L124 64 L126 30 L134 29 L136 62 L142 26 L150 27 L148 64 L156 36 L163 39 L156 74 L168 62 L174 68 L156 98 L158 160Z"/>
+          <path class="hand h2" d="M470 160 L472 112 L462 92 L459 68 L466 67 L472 86 L474 60 L481 60 L482 84 L487 56 L494 58 L492 86 L499 66 L505 69 L499 96 L509 88 L514 94 L500 116 L502 160Z"/>
+          <path class="hand h3" d="M900 160 L903 90 L889 62 L884 30 L893 28 L902 56 L903 18 L912 18 L914 52 L921 14 L930 16 L927 54 L936 26 L944 30 L935 66 L949 54 L956 61 L935 94 L938 160Z"/>
+          <path d="M0 160 L0 138 Q60 124 140 136 T300 132 T470 140 T640 130 T820 138 T1000 128 T1200 136 L1200 160Z"/>
+        </g>
+      </svg>
+    </section>
+
+    <!-- STATS STRIP -->
+    <div class="tape" aria-hidden="true">
+      <div class="tape-track">
+        <span>⚠ Outbreak zone · Keep running · Do not stop · Outbreak zone · Keep running · Do not stop · Outbreak zone · Keep running · Do not stop ·&nbsp;</span><span>⚠ Outbreak zone · Keep running · Do not stop · Outbreak zone · Keep running · Do not stop · Outbreak zone · Keep running · Do not stop ·&nbsp;</span>
+      </div>
+    </div>
+    <section class="strip" aria-label="RunZ at a glance">
+      <ul class="wrap strip-list">
+        <li><strong>3</strong><span>lives per run</span></li>
+        <li><strong>30</strong><span>zombies max</span></li>
+        <li><strong>20 km/h</strong><span>zombie top speed</span></li>
+        <li><strong>0</strong><span>routes uploaded</span></li>
+      </ul>
+    </section>
+
+    <!-- HOW TO PLAY -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <p class="eyebrow">How to play · Survival guide</p>
+        <h2 id="how-title">Five steps from your front door to <span class="accent">still alive</span></h2>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num" aria-hidden="true">01</span>
+            <h3>Set up once</h3>
+            <p>Open RunZ, confirm you're 16 or older, and make your privacy choices. Every choice starts off.</p>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">02</span>
+            <h3>Pick a mode</h3>
+            <p>Choose a game mode on the home screen. Endless is ready to play now.</p>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">03</span>
+            <h3>Head outside and start</h3>
+            <p>RunZ asks for precise location, then the first zombie appears 80–200 m away from you.</p>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">04</span>
+            <h3>Keep moving</h3>
+            <p>Zombies chase you on the map. If one gets within 20–35 m, you lose a life. Three catches and the run is over.</p>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">05</span>
+            <h3>Check your score</h3>
+            <p>The summary shows your time survived, distance and pace per km. Set a nickname to post your score.</p>
+          </li>
+        </ol>
+        <p class="aside">You can lock your screen: the run keeps going in the background.</p>
+      </div>
+    </section>
+
+    <!-- GAME MODES -->
+    <section class="section section-alt" id="modes" aria-labelledby="modes-title">
+      <div class="wrap">
+        <p class="eyebrow">Game modes</p>
+        <h2 id="modes-title">Choose how you want to <span class="accent">suffer</span></h2>
+
+        <div class="modes">
+          <article class="mode mode-live">
+            <svg class="claws" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <path d="M30 6 Q44 60 22 114" /><path d="M58 2 Q72 60 52 118" /><path d="M86 8 Q98 58 82 112" />
+            </svg>
+            <div class="mode-head">
+              <h3>Endless</h3>
+              <span class="badge badge-live">Playable now</span>
+            </div>
+            <p class="mode-tag">No timer. No finish line. Just you and the horde.</p>
+            <ul class="rules">
+              <li>You start with <strong>one zombie</strong>, and another joins <strong>every 90 seconds</strong>, up to 30. Each comes from a different side.</li>
+              <li>Zombies move <strong>faster the further behind they fall</strong>, and over 30 minutes they gain up to 3 km/h more, but they never go faster than 20 km/h.</li>
+              <li>A zombie catches you if it stays inside the catch zone (20–35 m, depending on GPS accuracy) for <strong>two GPS updates in a row</strong>.</li>
+              <li>Each catch costs <strong>one of your three lives</strong> and gives you <strong>20 seconds of grace</strong> while the zombies back off.</li>
+              <li>The run ends when your last life is gone. <strong>Your score is the time you survived</strong> in seconds, not counting pauses.</li>
+              <li>The zombies learn from your runs. They predict where you're likely to go and try different tactics: chasing you head-on, cutting you off, or waiting in ambush.</li>
+            </ul>
+          </article>
+
+          <article class="mode">
+            <div class="mode-head">
+              <h3>Supply Run</h3>
+            </div>
+            <p class="mode-tag">Grab every supply. Don't get eaten doing it.</p>
+            <ul class="rules">
+              <li>Supplies are dropped at <strong>random spots on the map</strong> around you.</li>
+              <li>Collect one by <strong>running over it</strong>.</li>
+              <li><strong>Your score is how fast you collect them all.</strong> The quicker you are, the higher you rank.</li>
+              <li>Get caught for good, even with <strong>just one supply left</strong>, and the run fails. You'll have to try again.</li>
+            </ul>
+          </article>
+
+          <article class="mode">
+            <div class="mode-head">
+              <h3>Safehouse</h3>
+            </div>
+            <p class="mode-tag">One way out. The clock is ticking.</p>
+            <ul class="rules">
+              <li>A <strong>safehouse</strong> appears on the map, a good distance away from you.</li>
+              <li>Sprint there <strong>before the time runs out</strong>.</li>
+              <li>Make it inside in time and you're safe. Run out of time or lives and the horde gets you.</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="fair">
+          <h3>Fair play is built in</h3>
+          <ul class="fair-list">
+            <li><strong>No cycling or driving.</strong> Go faster than 22 km/h for 5 seconds and the chase freezes until you're below 18 km/h again.</li>
+            <li><strong>Waiting at a crossing?</strong> When you stand still, zombies stop 35 m away.</li>
+            <li><strong>Weak GPS?</strong> The chase freezes instead of catching you unfairly, and the run pauses if your signal drops.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD -->
+    <section class="section" id="leaderboard" aria-labelledby="lb-title">
+      <div class="wrap lb-grid">
+        <div>
+          <p class="eyebrow">Leaderboard</p>
+          <h2 id="lb-title">The last ones <span class="accent">standing</span></h2>
+          <p>
+            Every game mode has its own board, and each runner keeps their best score on it. In Endless, your score is
+            the time you survived. Only your nickname and score appear here, never your route or location.
+          </p>
+          <p class="muted">Want to be on the board? Set a leaderboard nickname in the app's Settings. It's optional.</p>
+        </div>
+
+        <div class="lb-card" aria-live="polite">
+          <div class="lb-head">
+            <h3>Endless</h3>
+            <span class="badge" data-lb-badge>Loading…</span>
+          </div>
+          <p class="lb-notice" data-lb-notice hidden></p>
+          <table class="lb-table" data-lb-table hidden>
+            <caption class="sr-only" data-lb-caption>Endless leaderboard</caption>
+            <thead>
+              <tr><th scope="col">#</th><th scope="col">Runner</th><th scope="col" class="num">Time survived</th></tr>
+            </thead>
+            <tbody data-lb-body></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section class="section section-alt" id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <p class="eyebrow">Privacy</p>
+        <h2 id="privacy-title">Your run is yours</h2>
+        <div class="privacy-grid">
+          <article class="p-card">
+            <h3>GPS only during a run</h3>
+            <p>RunZ uses your precise location only while a run is active, to move the zombies. If you turn this off mid-run, tracking stops and the run ends.</p>
+          </article>
+          <article class="p-card">
+            <h3>Routes stay in memory</h3>
+            <p>Your positions and route stay in memory on your phone and are discarded when the run is reset. They're never uploaded.</p>
+          </article>
+          <article class="p-card">
+            <h3>Run history is a separate choice</h3>
+            <p>If you agree, RunZ keeps summaries such as time, distance and pace, and sends them to the RunZ server. Never the route.</p>
+          </article>
+          <article class="p-card">
+            <h3>The map is a separate choice</h3>
+            <p>Map tiles come from OpenFreeMap only if you allow it. Their servers can see your IP address and the area shown on the map.</p>
+          </article>
+          <article class="p-card">
+            <h3>The leaderboard is optional</h3>
+            <p>Setting a nickname is how you join. Only your nickname, score and game mode are sent. Remove the nickname to stop.</p>
+          </article>
+          <article class="p-card">
+            <h3>Change your mind anytime</h3>
+            <p>All choices start off. You can review and change them in Settings, and turning one off is as easy as turning it on. RunZ doesn't back up its data to the cloud.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <p class="eyebrow">FAQ</p>
+        <h2 id="faq-title">Survivor <span class="accent">questions</span></h2>
+        <div class="faq">
+          <details>
+            <summary>Are the zombies real?</summary>
+            <p>Only on your screen. They're red dots on the map that chase your real GPS position. The running is real, though.</p>
+          </details>
+          <details>
+            <summary>Which phones does RunZ work on?</summary>
+            <p>RunZ is an Android app for Android 8.0 and newer. There's no iPhone version.</p>
+          </details>
+          <details>
+            <summary>Who can play?</summary>
+            <p>RunZ is for people aged 16 and older. The app checks your age on your phone and then throws away your date of birth. It only keeps the fact that you're old enough.</p>
+          </details>
+          <details>
+            <summary>Is my route uploaded?</summary>
+            <p>No. Routes and GPS positions stay in memory on your phone during the run. If you choose to save your run history, only summaries are sent, never the route.</p>
+          </details>
+          <details>
+            <summary>Can I cheat on a bike?</summary>
+            <p>No. Go faster than 22 km/h for 5 seconds and the chase freezes until you slow down again.</p>
+          </details>
+          <details>
+            <summary>What happens if I stop at a traffic light?</summary>
+            <p>When you stand still, zombies stop 35 m away and wait for you to start moving again.</p>
+          </details>
+          <details>
+            <summary>Can I put my phone in my pocket?</summary>
+            <p>Yes. The run keeps going with the screen off.</p>
+          </details>
+          <details>
+            <summary>Where can I download it?</summary>
+            <p data-faq-download>RunZ isn't publicly available yet. The download link will appear on this page once it is.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section class="cta-band" id="download" aria-labelledby="download-title">
+      <svg class="drips" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path fill="#0d0d0f" d="M0 0H1200V14C1170 14 1166 40 1158 40S1150 14 1120 14 1060 22 1052 52 1040 14 1000 14 930 12 922 30 910 14 860 14 790 16 784 46 772 14 720 14 650 12 644 26 632 14 600 14 520 14 512 56 500 14 450 14 400 12 394 34 382 14 330 14 260 16 254 44 242 14 200 14 140 12 134 28 122 14 80 14 40 14 34 48 22 14 0 14Z"/>
+      </svg>
+      <div class="wrap cta-band-inner">
+        <h2 id="download-title">The horde is waiting.</h2>
+        <p>Lace up, head out, and see how long you last.</p>
+        <a class="btn btn-big btn-invert download-link" href="#download" data-download>Download RunZ</a>
+        <p class="download-note" data-download-note hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="#top" aria-label="RunZ home">
+          <img src="assets/logo.svg" alt="" width="28" height="28">
+          <span>Run<span class="accent">Z</span></span>
+        </a>
+        <p class="footer-tagline">Stay alive out there.</p>
+        <p class="muted">A running game made as a student project. RunZ is a prototype and still in development.</p>
+      </div>
+      <nav aria-label="Footer">
+        <ul class="footer-links">
+          <li><a href="#how">How to play</a></li>
+          <li><a href="#modes">Game modes</a></li>
+          <li><a href="#leaderboard">Leaderboard</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="wrap footer-base">
+      <p class="muted">© <span data-year>2026</span> RunZ. Map data in the app from OpenStreetMap contributors.</p>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
