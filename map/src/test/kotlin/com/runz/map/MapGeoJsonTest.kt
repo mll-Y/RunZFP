@@ -1,8 +1,10 @@
 package com.runz.map
 
+import com.runz.core.ChaseTarget
 import com.runz.core.Fix
 import com.runz.core.Zombie
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapGeoJsonTest {
@@ -37,5 +39,20 @@ class MapGeoJsonTest {
             """{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[[5.0,52.0],[5.001,52.002]]}}""",
             MapGeoJson.route(listOf(fix(52.0, 5.0), fix(52.002, 5.001))),
         )
+    }
+
+    @Test
+    fun theNextGoalIsOnePointWithItsName() {
+        assertEquals(
+            """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Supply 2"},"geometry":{"type":"Point","coordinates":[5.01,52.0]}}]}""",
+            MapGeoJson.target(ChaseTarget("Supply 2", lat = 52.0, lon = 5.01)),
+        )
+        assertEquals(MapGeoJson.EMPTY, MapGeoJson.target(null)) // endless has no goal
+    }
+
+    @Test
+    fun aQuoteInTheNameCantBreakTheGeoJson() {
+        val json = MapGeoJson.target(ChaseTarget("Joe's \"safe\" house", lat = 52.0, lon = 5.0))
+        assertTrue(json, json.contains(""""name":"Joe's \"safe\" house""""))
     }
 }
