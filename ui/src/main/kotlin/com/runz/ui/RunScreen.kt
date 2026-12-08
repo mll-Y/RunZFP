@@ -52,19 +52,48 @@ import kotlin.math.hypot
 import kotlin.math.min
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Run screen: the zombies as red dots on a map around the runner (FR-01, FR-05), the lives left as hearts (FR-07),
  * with Pause/Resume and Stop.
  *
  * @param map the map, filled in by the app with RunMap from map/ (map integration is Raf's, project plan), so this
- *  module doesn't need the map library. Without one (in the preview), a plain radar shows the runner in the middle.
+ *  module doesn't need the map library. It fills the whole screen behind the text and the buttons (Rafiq, 8 Dec 2026),
+ *  and gets how much of it they cover, so the runner stays in the part that shows. Without one (in the preview, or
+ *  when the runner said no to the map), a plain radar shows the runner in the middle, on the map's dark ground.
  * @param caughtRecently a zombie caught the runner a moment ago: the screen says so for a few seconds, with the lives
  *  left, instead of only for the one GPS position the catch happened on.
  *
  * TODO(Berk): readable markers (NFR-03). Keep the map slot. The sound and vibration cues (FR-18) play from RunService,
  * not from this screen, so they also play with the screen off.
  */
+/** How far the round pause button pokes up out of the bottom bar (its box is 84 dp, the bar 64 dp). */
+private val PAUSE_OVERHANG = 20.dp
+
+/** The map's own dark ground (MapStyle.GROUND in map/), behind the map and the radar, so white text always reads. */
+private val MAP_GROUND = Color(0xFF151518)
+
 @Composable
 fun RunScreen(
     state: RunState,
@@ -81,28 +110,80 @@ fun RunScreen(
     suppliesCollected: Int = 0,
     suppliesTotal: Int = 5,
     safehouseRemainingM: Double = 0.0,
-    map: (@Composable (Modifier) -> Unit)? = null,
+    map: (@Composable (Modifier, PaddingValues) -> Unit)? = null,
     caughtRecently: Boolean = chase?.caught == true,
 ) {
     val isPaused = state == RunState.Paused
     val objectiveBlue = Color(0xFF1976D2)
 
-    Column(
-        modifier = modifier.fillMaxSize(),
+    // The map fills the whole screen behind the text and the buttons (Rafiq, 8 Dec 2026). The text is white over a
+    // dark fade, so it reads over the map. The map is told how much the text and the bar cover.
+    val density = LocalDensity.current
+    var textHeightPx by remember { mutableIntStateOf(0) }
+    var barHeightPx by remember { mutableIntStateOf(0) }
+    // The pause button pokes 20 dp up out of the bar; that strip still shows the map.
+    val covered = with(density) {
+        PaddingValues(top = textHeightPx.toDp(), bottom = (barHeightPx.toDp() - PAUSE_OVERHANG).coerceAtLeast(0.dp))
+    }
+    val onMap = TextStyle(color = Color.White, shadow = Shadow(Color.Black, Offset(0f, 1f), blurRadius = 6f))
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MAP_GROUND),
     ) {
+        if (map != null) {
+            map(Modifier.fillMaxSize(), covered)
+        } else {
+            Box(modifier = Modifier.fillMaxSize().padding(covered)) {
+                ChaseView(
+                    runner = runner,
+                    zombies = chase?.zombies.orEmpty(),
+                    target = chase?.target,
+                    catchZoneM = chase?.catchZoneM,
+                    targetColor = objectiveBlue,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // Berk's arrow (#48) on the radar, pointing from the runner to the next supply, the warehouse or the
+                // safehouse. On the real map, the map places it itself (RunMap's goalArrow): it moves along the edge
+                // as the runner scrolls, so here it's only for the radar, which can't be scrolled or turned.
+                val target = chase?.target
+                if (runner != null && target != null) {
+                    SupplyArrow(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        angleDeg = arrowDeg(Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon), 0f),
+                    )
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
+                .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(16.dp),
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.8f),
+                        0.75f to Color.Black.copy(alpha = 0.45f),
+                        1f to Color.Transparent,
+                    ),
+                )
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 28.dp)
+                .onSizeChanged { textHeightPx = it.height },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (isPaused) "Paused" else "Running", style = MaterialTheme.typography.headlineMedium)
-            Text("${formatDuration(elapsedS)}   ${formatDistance(distanceM)}", style = MaterialTheme.typography.titleLarge)
-            chase?.objective?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+            Text(if (isPaused) "Paused" else "Running", style = MaterialTheme.typography.headlineMedium.merge(onMap))
+            Text(
+                "${formatDuration(elapsedS)}   ${formatDistance(distanceM)}",
+                style = MaterialTheme.typography.titleLarge.merge(onMap),
+            )
+            chase?.objective?.let { Text(it, style = MaterialTheme.typography.titleMedium.merge(onMap)) }
             chase?.target?.let { target ->
                 val targetDistance = runner?.let { Geo.distanceM(it.lat, it.lon, target.lat, target.lon) }
-                Text("Next: ${target.name}${targetDistance?.let { " · ${formatDistance(it)}" }.orEmpty()}")
+                Text(
+                    "Next: ${target.name}${targetDistance?.let { " · ${formatDistance(it)}" }.orEmpty()}",
+                    style = MaterialTheme.typography.bodyLarge.merge(onMap),
+                )
             }
             val nearest = chase?.nearestM
             Text(
@@ -112,39 +193,16 @@ fun RunScreen(
                     nearest != null -> "Nearest zombie: ${nearest.toInt()} m"
                     else -> "Waiting for GPS..."
                 },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.merge(onMap),
             )
-            val mapArea = Modifier.fillMaxWidth().weight(1f)
-            Box(modifier = mapArea) {
-                if (map != null) {
-                    map(Modifier.fillMaxSize())
-                } else {
-                    ChaseView(
-                        runner = runner,
-                        zombies = chase?.zombies.orEmpty(),
-                        target = chase?.target,
-                        catchZoneM = chase?.catchZoneM,
-                        targetColor = objectiveBlue,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                // Berk's arrow (#48) on the radar, pointing from the runner to the next supply, the warehouse or the
-                // safehouse. On the real map, the map places it itself (RunMap's goalArrow): it moves along the edge
-                // as the runner scrolls, so here it's only for the radar, which can't be scrolled or turned.
-                val target = chase?.target
-                if (map == null && runner != null && target != null) {
-                    SupplyArrow(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                        angleDeg = arrowDeg(Geo.bearingDeg(runner.lat, runner.lon, target.lat, target.lon), 0f),
-                    )
-                }
-            }
         }
 
-        // Bottom Bar
+        // Bottom Bar, over the map
         Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .onSizeChanged { barHeightPx = it.height }
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -152,6 +210,12 @@ fun RunScreen(
                 OutlinedButton(
                     onClick = onStop,
                     modifier = Modifier.padding(bottom = 8.dp),
+                    // Over the map: white on a dark backing, so it reads.
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.6f),
+                        contentColor = Color.White,
+                    ),
+                    border = BorderStroke(1.dp, Color.White),
                 ) {
                     Text("Stop")
                 }
@@ -395,6 +459,36 @@ private fun RunnerIcon(
         )
     }
 }
+
+/**
+ * A supply on the run map: Berk's supply icon (the box in the bottom bar, #48), blue on a white badge so it stands
+ * out on the dark map, as a picture the map draws itself (RunMap's goalIcon), so it stays glued to its spot when the
+ * runner drags the map. 30 dp across.
+ */
+@Composable
+fun rememberSupplyMarker(): android.graphics.Bitmap {
+    val box = rememberVectorPainter(Icons.Filled.Inventory2)
+    val density = LocalDensity.current
+    val dpi = LocalContext.current.resources.displayMetrics.densityDpi
+    return remember(box, density, dpi) {
+        val sizePx = with(density) { 30.dp.roundToPx() }
+        val picture = ImageBitmap(sizePx, sizePx)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(picture), Size(sizePx.toFloat(), sizePx.toFloat())) {
+            val border = with(density) { 2.dp.toPx() }
+            drawCircle(Color.White)
+            drawCircle(OBJECTIVE_BLUE, radius = size.minDimension / 2 - border / 2, style = Stroke(border))
+            val icon = with(density) { 18.dp.toPx() }
+            translate((size.width - icon) / 2, (size.height - icon) / 2) {
+                with(box) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(OBJECTIVE_BLUE)) }
+            }
+        }
+        // The map sizes a picture by its density, so 30 dp stays 30 dp on every phone.
+        picture.asAndroidBitmap().apply { this.density = dpi }
+    }
+}
+
+/** The objective's blue, as in the bottom bar. */
+private val OBJECTIVE_BLUE = Color(0xFF1976D2)
 
 @Composable
 fun SupplyArrow(

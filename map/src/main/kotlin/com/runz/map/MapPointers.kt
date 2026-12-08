@@ -17,10 +17,21 @@ import kotlin.math.min
  * on the map (Rafiq, 8 Dec 2026).
  *
  * Screen points are pixels from the map's top-left corner, with y growing downwards, as the map reports them. They
- * already take the map's turn into account, so a twisted map needs nothing extra.
+ * already take the map's turn into account, so a twisted map needs nothing extra. The map fills the whole run screen
+ * behind its text and buttons, so all of this happens in the [Area] that's left uncovered.
  */
 object MapPointers {
     data class Point(val x: Float, val y: Float)
+
+    /** The part of the map that isn't covered by the screen's text or buttons, in pixels from its top-left corner. */
+    data class Area(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+        val middle get() = Point((left + right) / 2, (top + bottom) / 2)
+
+        /** The area shrunk by [by] on every side. */
+        fun inset(by: Float) = Area(left + by, top + by, right - by, bottom - by)
+
+        fun contains(point: Point) = point.x in left..right && point.y in top..bottom
+    }
 
     /**
      * One pointer: where its middle sits, which way it points ([angleDeg]), and which edge of the map it's on
@@ -33,7 +44,7 @@ object MapPointers {
     data class Placed(val arrow: Pointer, val marker: Pointer, val goalOnMap: Boolean)
 
     /**
-     * @param width the map's width and [height] its height, in pixels.
+     * @param area the part of the map that shows: the pointers stay in it, and "the middle" is its middle.
      * @param runner where the runner is on the screen, also when that's off the map, or null before the first fix.
      * @param goal where the goal is on the screen, also when that's off the map, or null when there's none (Endless).
      * @param arrowInset how far in from the map's edge the arrow's middle sits; [markerInset] the same for the marker.
@@ -43,8 +54,7 @@ object MapPointers {
      * @return null when there's no goal or no map size yet.
      */
     fun place(
-        width: Float,
-        height: Float,
+        area: Area,
         runner: Point?,
         goal: Point?,
         arrowInset: Float,
@@ -52,38 +62,26 @@ object MapPointers {
         markerCornerGap: Float = 0f,
         goalNearEdge: Float = 0f,
     ): Placed? {
-        if (goal == null || width <= 0f || height <= 0f) return null
-        val middle = Point(width / 2, height / 2)
-        val arrow = edge(middle, towards(middle, goal), width, height, arrowInset) ?: return null
+        if (goal == null || area.right <= area.left || area.bottom <= area.top) return null
+        val middle = area.middle
+        val arrow = edge(middle, towards(middle, goal), area.inset(arrowInset)) ?: return null
         // From the runner while they're on the map, else from the middle, but always in the runner's direction.
-        val from = runner?.takeIf { onMap(it, width, height) } ?: middle
-        val marker = edge(from, towards(runner ?: middle, goal), width, height, markerInset, markerCornerGap) ?: arrow
-        return Placed(arrow, marker, goalOnMap = onMap(goal, width, height, goalNearEdge))
+        val from = runner?.takeIf { area.contains(it) } ?: middle
+        val marker = edge(from, towards(runner ?: middle, goal), area.inset(markerInset), markerCornerGap) ?: arrow
+        return Placed(arrow, marker, goalOnMap = area.inset(-goalNearEdge).contains(goal))
     }
 
     private fun towards(from: Point, to: Point) = Point(to.x - from.x, to.y - from.y)
 
-    private fun onMap(point: Point, width: Float, height: Float, margin: Float = 0f) =
-        point.x in -margin..width + margin && point.y in -margin..height + margin
 
     /**
-     * Where a line from [from] in [direction] leaves the map shrunk by [inset] on every side, which way it points, and
-     * which edge that is. Along its edge it stays [cornerGap] from the corners. Null when there's no direction (the
-     * goal is exactly there) or the map is too small for the inset.
+     * Where a line from [from] in [direction] leaves [area], which way it points, and which edge that is. Along its
+     * edge it stays [cornerGap] from the corners. Null when there's no direction (the goal is exactly there) or the
+     * area is empty.
      */
-    internal fun edge(
-        from: Point,
-        direction: Point,
-        width: Float,
-        height: Float,
-        inset: Float,
-        cornerGap: Float = 0f,
-    ): Pointer? {
+    internal fun edge(from: Point, direction: Point, area: Area, cornerGap: Float = 0f): Pointer? {
         if (direction.x == 0f && direction.y == 0f) return null
-        val left = inset
-        val right = width - inset
-        val top = inset
-        val bottom = height - inset
+        val (left, top, right, bottom) = area
         if (left >= right || top >= bottom) return null
         val x = from.x.coerceIn(left, right)
         val y = from.y.coerceIn(top, bottom)

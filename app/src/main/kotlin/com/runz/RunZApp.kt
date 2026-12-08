@@ -38,6 +38,7 @@ import com.runz.ui.ShareStatus
 import com.runz.ui.SettingsScreen
 import com.runz.ui.SummaryScreen
 import com.runz.ui.SupplyArrow
+import com.runz.ui.rememberSupplyMarker
 import com.runz.ui.gamemodeName
 
 /**
@@ -183,7 +184,8 @@ fun RunZApp(
                         difficulty = runDifficulty,
                     ),
                     caughtRecently = snapshot.caughtRecently(),
-                    map = if (consent.useOpenFreeMap) { area ->
+                    map = if (consent.useOpenFreeMap) { area, covered ->
+                        val supplyMarker = rememberSupplyMarker()
                         RunMap(
                             runner = snapshot.runner,
                             zombies = snapshot.chase?.zombies.orEmpty(),
@@ -194,6 +196,11 @@ fun RunZApp(
                             catchZoneM = snapshot.chase?.catchZoneM,
                             // Berk's arrow, placed by the map on its edge, pointing the way to the goal.
                             goalArrow = { at, angleDeg -> SupplyArrow(modifier = at, angleDeg = angleDeg) },
+                            // The map fills the screen; the run's text and buttons cover this much of it.
+                            contentPadding = covered,
+                            // A supply shows as Berk's supply icon. The chase calls them "Supply 1" to "Supply 5"; the
+                            // warehouse and the safehouse keep the blue ring.
+                            goalIcon = if (snapshot.chase?.target?.name?.startsWith("Supply") == true) supplyMarker else null,
                         )
                     } else null,
                 )

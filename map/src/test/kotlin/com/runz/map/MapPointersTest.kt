@@ -12,8 +12,10 @@ class MapPointersTest {
     private val width = 1000f
     private val height = 2000f
 
+    private val all = MapPointers.Area(0f, 0f, width, height)
+
     private fun place(runner: Point?, goal: Point?) =
-        MapPointers.place(width, height, runner, goal, arrowInset = 100f, markerInset = 20f)
+        MapPointers.place(all, runner, goal, arrowInset = 100f, markerInset = 20f)
 
     @Test
     fun aGoalOffToTheRightPutsBothPointersOnTheRightEdgePointingRight() {
@@ -60,7 +62,7 @@ class MapPointersTest {
     @Test
     fun noGoalOrNoMapSizeMeansNoPointers() {
         assertNull(place(runner = Point(500f, 1000f), goal = null)) // Endless
-        assertNull(MapPointers.place(0f, 0f, null, Point(1f, 1f), arrowInset = 100f, markerInset = 20f))
+        assertNull(MapPointers.place(MapPointers.Area(0f, 0f, 0f, 0f), null, Point(1f, 1f), arrowInset = 100f, markerInset = 20f))
     }
 
     @Test
@@ -82,7 +84,7 @@ class MapPointersTest {
     fun theMarkerLiesFlatAlongItsEdgeAndStopsShortOfTheCorner() {
         // The line from the runner to the goal leaves the map on its right edge, 40 px below the top-right corner.
         val placed = MapPointers.place(
-            width, height, runner = Point(500f, 1000f), goal = Point(1800f, -1600f),
+            all, runner = Point(500f, 1000f), goal = Point(1800f, -1600f),
             arrowInset = 100f, markerInset = 20f, markerCornerGap = 60f,
         )!!
         assertEquals(90f, placed.marker.edgeDeg) // on the right edge, lying flat along it
@@ -106,8 +108,19 @@ class MapPointersTest {
         val justAbove = Point(500f, -10f)
         assertFalse(place(runner = Point(500f, 1000f), goal = justAbove)!!.goalOnMap)
         val placed = MapPointers.place(
-            width, height, Point(500f, 1000f), justAbove, arrowInset = 100f, markerInset = 20f, goalNearEdge = 30f,
+            all, Point(500f, 1000f), justAbove, arrowInset = 100f, markerInset = 20f, goalNearEdge = 30f,
         )!!
         assertTrue(placed.goalOnMap)
+    }
+
+    @Test
+    fun underTheScreensTextAndButtonsThePointersStayInTheUncoveredPart() {
+        // The top 300 px are covered by the run's text and the bottom 250 px by its buttons.
+        val area = MapPointers.Area(0f, 300f, width, height - 250f)
+        val placed = MapPointers.place(area, Point(500f, 1025f), Point(500f, -5000f), arrowInset = 100f, markerInset = 20f)!!
+        assertEquals(400f, placed.arrow.at.y, 0.01f) // 300 + 100, below the text
+        assertEquals(320f, placed.marker.at.y, 0.01f)
+        // The goal hidden under the text at the top still counts as off the map.
+        assertFalse(MapPointers.place(area, Point(500f, 1025f), Point(500f, 100f), arrowInset = 100f, markerInset = 20f)!!.goalOnMap)
     }
 }
