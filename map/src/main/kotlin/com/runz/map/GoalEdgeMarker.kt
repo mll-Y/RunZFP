@@ -21,21 +21,20 @@ private const val ARC_RADIUS_DP = 56f
 private const val ARC_HALF_DEG = 22f
 
 /**
- * The edge marker (MapPointers): a glowing blue arc hugging the map's edge, with a small tip pointing out towards the
- * goal, like a game's off-screen marker. [marker] is where it sits and which way it points.
+ * The edge marker (MapPointers): a glowing blue arc lying flat along the map's edge, with a small tip pointing the
+ * exact way to the goal, like a game's off-screen marker. [marker] is where it sits, on which edge, and which way the
+ * goal is.
  */
 @Composable
 internal fun GoalEdgeMarker(marker: MapPointers.Pointer, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val radius = ARC_RADIUS_DP.dp.toPx()
-        // Out towards the goal, as a screen direction (y downwards).
-        val rad = Math.toRadians(marker.angleDeg.toDouble())
-        val outX = sin(rad).toFloat()
-        val outY = -cos(rad).toFloat()
         val at = Offset(marker.at.x, marker.at.y)
-        val centre = Offset(at.x - outX * radius, at.y - outY * radius)
-        // Compose measures arcs from 3 o'clock, clockwise; the pointer's angle is from 12 o'clock.
-        val start = marker.angleDeg - 90f - ARC_HALF_DEG
+        // The arc bulges out square to its edge, so it lies flat along it.
+        val edge = Math.toRadians(marker.edgeDeg.toDouble())
+        val centre = Offset(at.x - sin(edge).toFloat() * radius, at.y + cos(edge).toFloat() * radius)
+        // Compose measures arcs from 3 o'clock, clockwise; the edge's angle is from 12 o'clock.
+        val start = marker.edgeDeg - 90f - ARC_HALF_DEG
         val box = Size(radius * 2, radius * 2)
         val corner = Offset(centre.x - radius, centre.y - radius)
         // A glow: wide and faint, then narrower and stronger, then the line itself.
@@ -50,7 +49,10 @@ internal fun GoalEdgeMarker(marker: MapPointers.Pointer, modifier: Modifier = Mo
                 style = Stroke(width = width.toPx(), cap = StrokeCap.Round),
             )
         }
-        // The tip, pointing out from the arc's middle.
+        // The tip, pointing out from the arc's middle the exact way to the goal (screen y grows downwards).
+        val rad = Math.toRadians(marker.angleDeg.toDouble())
+        val outX = sin(rad).toFloat()
+        val outY = -cos(rad).toFloat()
         val sideX = -outY
         val sideY = outX
         val tip = 9.dp.toPx()

@@ -77,4 +77,37 @@ class MapPointersTest {
         assertEquals(180f, MapPointers.angleDeg(Point(0f, 1f)), 0.01f)
         assertEquals(270f, MapPointers.angleDeg(Point(-1f, 0f)), 0.01f)
     }
+
+    @Test
+    fun theMarkerLiesFlatAlongItsEdgeAndStopsShortOfTheCorner() {
+        // The line from the runner to the goal leaves the map on its right edge, 40 px below the top-right corner.
+        val placed = MapPointers.place(
+            width, height, runner = Point(500f, 1000f), goal = Point(1800f, -1600f),
+            arrowInset = 100f, markerInset = 20f, markerCornerGap = 60f,
+        )!!
+        assertEquals(90f, placed.marker.edgeDeg) // on the right edge, lying flat along it
+        assertEquals(980f, placed.marker.at.x, 0.01f)
+        assertEquals(80f, placed.marker.at.y, 0.01f) // 20 + 60: slid down, away from the corner
+        assertEquals(26.57f, placed.marker.angleDeg, 0.01f) // the tip still points the exact way: atan(1300 / 2600)
+    }
+
+    @Test
+    fun eachEdgeHasItsOwnFlatAngle() {
+        val middle = Point(500f, 1000f)
+        fun edgeOf(goal: Point) = place(runner = middle, goal = goal)!!.marker.edgeDeg
+        assertEquals(0f, edgeOf(Point(500f, -5000f)))
+        assertEquals(90f, edgeOf(Point(9000f, 1000f)))
+        assertEquals(180f, edgeOf(Point(500f, 9000f)))
+        assertEquals(270f, edgeOf(Point(-9000f, 1000f)))
+    }
+
+    @Test
+    fun aGoalJustOffTheEdgeWithItsNameShowingCountsAsOnTheMap() {
+        val justAbove = Point(500f, -10f)
+        assertFalse(place(runner = Point(500f, 1000f), goal = justAbove)!!.goalOnMap)
+        val placed = MapPointers.place(
+            width, height, Point(500f, 1000f), justAbove, arrowInset = 100f, markerInset = 20f, goalNearEdge = 30f,
+        )!!
+        assertTrue(placed.goalOnMap)
+    }
 }

@@ -121,6 +121,14 @@ private const val ARROW_INSET_DP = 44
 private const val MARKER_INSET_DP = 14
 private const val ARROW_HALF_DP = 16
 
+/**
+ * How far the edge marker's middle stays from the map's corners, in dp, so its whole arc stays on the map (half the arc,
+ * plus its glow), and how far off the map the goal may be and still count as on it, so the pointers fade out once its
+ * ring and name show.
+ */
+private const val MARKER_CORNER_GAP_DP = 34
+private const val GOAL_NEAR_EDGE_DP = 22
+
 /** How long the pointers take to fade out once the goal is on the map, or back in, in milliseconds. */
 private const val POINTERS_FADE_MS = 300
 
@@ -216,6 +224,8 @@ fun RunMap(
     val arrowInsetPx = with(density) { ARROW_INSET_DP.dp.toPx() }
     val markerInsetPx = with(density) { MARKER_INSET_DP.dp.toPx() }
     val arrowHalfPx = with(density) { ARROW_HALF_DP.dp.roundToPx() }
+    val markerCornerGapPx = with(density) { MARKER_CORNER_GAP_DP.dp.toPx() }
+    val goalNearEdgePx = with(density) { GOAL_NEAR_EDGE_DP.dp.toPx() }
     fun placePointers(loaded: MapLibreMap) {
         val goal = currentTarget
         if (!pointing || goal == null || size == IntSize.Zero) {
@@ -234,6 +244,8 @@ fun RunMap(
             goal = MapPointers.Point(goalAt.x, goalAt.y),
             arrowInset = arrowInsetPx,
             markerInset = markerInsetPx,
+            markerCornerGap = markerCornerGapPx,
+            goalNearEdge = goalNearEdgePx,
         )
     }
 
