@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RunZ's app icon: Berk's map behind, his Z in front (see the two files for where each part comes from). -->
+<!-- RunZ's app icon: the red Z logo (9 Dec 2026). The whole logo, red background included, is the background picture,
+     so the foreground is empty. No monochrome layer: themed icons on Android 13+ show the normal icon. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+    <foreground android:drawable="@android:color/transparent" />
 </adaptive-icon>
