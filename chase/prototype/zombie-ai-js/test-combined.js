@@ -10,7 +10,7 @@
  * Score = catch rate (catches / (catches + escapes)) and average survival time per run (max 800 s).
  */
 const fs = require('fs');
-const { ChaseManager, destination, distanceM, bearingDeg } = require('./zombiesnew-gamemode');
+const { ChaseManager, destination, distanceM, bearingDeg } = require('./runz-chase-engine');
 const qTable = JSON.parse(fs.readFileSync('qtable.json', 'utf8'));
 const mulberry = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ORIGIN = { lat: 51.4416, lon: 5.4697 };
