@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -236,7 +235,7 @@ fun HomeScreen(
                 }
             }
 
-            // Taller, Larger Red Bottom Navigation Bar (Friends List -> Home -> Settings)
+            // Taller, Larger Red Bottom Navigation Bar (Home -> Settings). The Friends List button is gone: it did nothing yet.
             HorizontalDivider(modifier = Modifier.fillMaxWidth(), thickness = 0.5.dp, color = Color.DarkGray)
             Row(
                 modifier = Modifier
@@ -246,22 +245,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. Friends List Nav Destination
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .clickable { /* Handle Friends List navigation */ },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.People,
-                        contentDescription = "Friends List",
-                        tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(40.dp)
-                    )
-                }
-
-                // 2. Home Nav Destination
+                // 1. Home Nav Destination
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 8.dp)
@@ -276,7 +260,7 @@ fun HomeScreen(
                     )
                 }
 
-                // 3. Settings Nav Destination
+                // 2. Settings Nav Destination
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 8.dp)
