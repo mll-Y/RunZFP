@@ -18,8 +18,14 @@ import com.runz.core.Geo
  *   ([stillAfterNoSpeedMs]), and moving off is two positions in a row outside the spot's circle.
  *
  * The circle around the spot grows with the GPS error: [radiusPerAccuracy] times it, from [minRadiusM] to
- * [maxRadiusM]. With a speed, two positions in a row [farFactor] times that far away move the runner on anyway, in
- * case the phone reports 0 while moving.
+ * [maxRadiusM]. Two positions in a row outside it move the runner on too, as long as the GPS speed isn't a standing
+ * one (under [stillBelowMps]): a slow walk, slower than [moveAboveMps], still gets them somewhere. While the GPS speed
+ * says they stand, it takes two positions in a row [farFactor] times that far away, so the position's wander doesn't
+ * count, but a phone that reports 0 while moving still moves on.
+ *
+ * Before 9 Dec 2026 a slow walk also needed [farFactor] times the circle, up to 50 m. A runner who stopped short of a
+ * supply and walked the last 25 m slowly stayed on the spot where they stopped, outside the 25 m pickup radius, even
+ * while standing on the supply (real-life test, 9 Dec 2026).
  */
 internal class StandingStill(
     private val stillBelowMps: Double = 0.5, // slower than a slow walk (about 1 m/s)
@@ -69,7 +75,8 @@ internal class StandingStill(
             // Moving off takes two positions in a row, so one odd reading doesn't end standing still.
             val away = Geo.distanceM(here.lat, here.lon, smoothed.lat, smoothed.lon)
             fast = if (speed != null && speed >= moveAboveMps) fast + 1 else 0
-            outside = if (away > (if (speed != null) farFactor * radius else radius)) outside + 1 else 0
+            val standing = speed != null && speed < stillBelowMps
+            outside = if (away > (if (standing) farFactor * radius else radius)) outside + 1 else 0
             if (fast < 2 && outside < 2) return smoothed.copy(lat = here.lat, lon = here.lon, speedMps = 0f)
             spot = null
             fast = 0

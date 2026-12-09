@@ -363,6 +363,24 @@ class LocationFilterTest {
         assertTrue(walk.drop(firstMove).zipWithNext().all { (a, b) -> b.lat > a.lat })
     }
 
+    // Real-life test, 9 Dec 2026: the runner stopped short of a supply, walked the last bit slowly, and stood on it,
+    // but the run kept them where they had stopped, outside the 25 m pickup radius, so it was never picked up.
+    @Test
+    fun aSlowWalkAfterStoppingIsFollowed() {
+        val filter = LocationFilter().apply { reset(nowMs = 0) }
+        var s = 0
+        fun at(northM: Double, speed: Float) =
+            updates(filter.onFix(fix(++s * 1_000L, northM = northM, accuracyM = 15f, speedMps = speed), nowMs = s * 1_000L))
+                .singleOrNull()?.fix
+        repeat(3) { at(0.0, 0f) }
+        repeat(10) { at(0.0, 0f) } // stops to look at the phone: held on that spot
+        var north = 0.0
+        while (north < 25.0) { north += 0.6; at(north, 0.6f) } // walks 25 m slowly to the supply
+        val standing = (1..10).mapNotNull { at(25.0, 0f) }.last()
+        val (_, reportedNorth) = Geo.offsetM(52.0, 5.0, standing.lat, standing.lon)
+        assertTrue("shown ${25.0 - reportedNorth} m short of where they stand", 25.0 - reportedNorth < 5.0)
+    }
+
     @Test
     fun aSlowGpsDriftWhileStandingStillDoesntMoveTheSpot() {
         val spot = standStill(1, 20).last()
