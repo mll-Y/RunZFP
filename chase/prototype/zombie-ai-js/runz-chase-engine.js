@@ -27,8 +27,8 @@ const SAFE = {
   MAX_JUMP_KMH: 40,
   JUMP_ACCEPT_FIXES: 3,     // glitch is accepted as real after this many consecutive fixes agree
   MAX_GPS_ACCURACY_M: 40,   // worse fix -> freeze everything (no unfair catches)
-  CATCH_MIN_M: 1,           // fixed catch radius for all game modes
-  CATCH_MAX_M: 1,
+  CATCH_MIN_M: 20,          // catch zone clamped to 20-35 m
+  CATCH_MAX_M: 35,
   CATCH_ACCURACY_FACTOR: 2.5,
   CATCH_CONFIRM_UPDATES: 2, // inside the zone on 2 consecutive fixes (ignores single GPS jumps)
   RETREAT_DIST_M: 80,

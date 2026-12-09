@@ -60,7 +60,7 @@ const origin = { lat: 51.4416, lon: 5.4697 };
 const closeCatchRun = new ChaseManager({ tactics: ['DIRECT'] });
 closeCatchRun.start('MEDIUM');
 closeCatchRun.update({ ...origin, t: 0, accuracyM: 8, speedKmH: 0 });
-assert.strictEqual(closeCatchRun.catchRadiusM(), 1, 'catch radius is fixed at one meter');
+assert.strictEqual(closeCatchRun.catchRadiusM(), 20, 'catch radius starts at 20 meters');
 const twentyMetersAway = destination(origin.lat, origin.lon, 0, 20);
 for (const zombie of closeCatchRun.zombies) {
   zombie.lat = twentyMetersAway.lat;
