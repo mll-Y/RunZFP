@@ -22,36 +22,36 @@ const SAFE = {
   INITIAL_SPAWN_MAX_M: 120,
   STOPPED_BELOW_KMH: 1.5,   // runner waiting at a traffic light etc.
   STOPPED_AFTER_S: 5,
-  HOLD_DIST_M: 35,          // while the runner stands still zombies stop this far away
+  HOLD_DIST_M: 55,          // while the runner stands still zombies stop this far away
   MAX_JUMP_M: 50,           // a fix this far from the previous one AND implying > MAX_JUMP_KMH is a glitch
   MAX_JUMP_KMH: 40,
   JUMP_ACCEPT_FIXES: 3,     // glitch is accepted as real after this many consecutive fixes agree
   MAX_GPS_ACCURACY_M: 40,   // worse fix -> freeze everything (no unfair catches)
-  CATCH_MIN_M: 20,          // NFR-09: catch zone = 2.5 x GPS accuracy, between 20 and 35 m
+  CATCH_MIN_M: 20,          // catch zone clamped to 20-35 m
   CATCH_MAX_M: 35,
   CATCH_ACCURACY_FACTOR: 2.5,
   CATCH_CONFIRM_UPDATES: 2, // inside the zone on 2 consecutive fixes (ignores single GPS jumps)
   RETREAT_DIST_M: 80,
   LIVES: 3,
   FAR_DESPAWN_M: 400,       // zombies this far behind are removed (new ones keep coming from other sides)
-  WAREHOUSE_MIN_M: 300,     // warehouse is placed this far from where the last supply was taken
-  WAREHOUSE_MAX_M: 600,
+  SUPPLY_SAFEHOUSE_DISTANCE_M: 300,
   PICKUP_MIN_M: 25,         // pickup radius = 2.5 x GPS accuracy, clamped to this range
   PICKUP_MAX_M: 40,                 // FR-07: 3 catches end the run
 };
 
 // FR-20. speed(d) = baseKmH + boostPer100m * (distance beyond catch zone)/100, capped (FR-04).
 const DIFFICULTY = {
-  EASY:   { surviveS: 600,  goalM: 300, supplyDistanceM: 1000, graceS: 30, baseKmH: 8, maxKmH: 14,  boostPer100m: 2, aggroM: 30,  loseMarginM: 30, searchS: 15, startZombies: 2, openingBonus: 1, maxZombies: 10, spawnEveryS: 60, lookaheadS: 4,  minConfidence: 0.6 },
-  MEDIUM: { surviveS: 1200, goalM: 300, supplyDistanceM: 2000, graceS: 20, baseKmH: 10, maxKmH: 16, boostPer100m: 4, aggroM: 80,  loseMarginM: 20, searchS: 20, startZombies: 3, openingBonus: 1, maxZombies: 20, spawnEveryS: 30, lookaheadS: 8, minConfidence: 0.45 },
-  HARD:   { surviveS: 1800, goalM: 300, supplyDistanceM: 5000, graceS: 5,  baseKmH: 12, maxKmH: 20, boostPer100m: 6, aggroM: 130, loseMarginM: 20, searchS: 30, startZombies: 4, openingBonus: 1, maxZombies: 30, spawnEveryS: 15, lookaheadS: 15, minConfidence: 0.3 },
+  EASY:   { surviveS: 600,  goalM: 1000, supplyDistanceM: 1000, graceS: 30, baseKmH: 8, maxKmH: 14,  boostPer100m: 2, aggroM: 30,  loseMarginM: 30, searchS: 15, startZombies: 2, openingBonus: 1, maxZombies: 10, spawnEveryS: 60, lookaheadS: 4,  minConfidence: 0.6 },
+  MEDIUM: { surviveS: 1200, goalM: 2000, supplyDistanceM: 2000, graceS: 20, baseKmH: 10, maxKmH: 16, boostPer100m: 4, aggroM: 80,  loseMarginM: 20, searchS: 20, startZombies: 3, openingBonus: 1, maxZombies: 20, spawnEveryS: 30, lookaheadS: 8, minConfidence: 0.45 },
+  HARD:   { surviveS: 1800, goalM: 5000, supplyDistanceM: 5000, graceS: 5, baseKmH: 12, maxKmH: 20, boostPer100m: 6, aggroM: 130, loseMarginM: 20, searchS: 30, startZombies: 4, openingBonus: 1, maxZombies: 30, spawnEveryS: 15, lookaheadS: 15, minConfidence: 0.3 },
 };
 const SUPPLY_COUNT_MAX = { EASY: 5, MEDIUM: 5, HARD: 5 };
 
 // Endless has no difficulty choice and no timer: one fixed setup that gets harder the longer you survive
 const ENDLESS_CONFIG = { graceS: 60, baseKmH: 10, maxKmH: 18, boostPer100m: 4, aggroM: 30, loseMarginM: 25, searchS: 20,
-  startZombies: 2, openingBonus: 1, maxZombies: Infinity, spawnEveryS: 30, lookaheadS: 15, minConfidence: 0.4, goalM: Infinity, surviveS: Infinity };
-const GAME_MODES = ['DISTANCE', 'ENDLESS', 'SUPPLY_RUN'];
+  startZombies: 2, openingBonus: 1, maxZombies: 25, spawnEveryS: 30, lookaheadS: 15, minConfidence: 0.4, goalM: Infinity, surviveS: Infinity };
+const GAME_MODES = ['SAFEHOUSE', 'ENDLESS', 'SUPPLY_RUN'];
+const LEGACY_GAME_MODES = { DISTANCE: 'SAFEHOUSE' };
 const IDLE_KMH = 4.5;        // idle zombies shamble toward the runner
 const CELL_M = 35;           // prediction grid size
 const STEP_M = 40;           // prediction step length
@@ -315,8 +315,8 @@ class Zombie {
           break;
         }
         this.speedKmH = IDLE_KMH;
-        this._approach(p, IDLE_KMH, dt, ctx, d);
-        this.why = 'IDLE: shambling toward runner';
+        if (!ctx.hold) this._approach(p, IDLE_KMH, dt, ctx, d);
+        this.why = ctx.hold ? 'IDLE: holding position while runner is stationary' : 'IDLE: shambling toward runner';
         break;
 
       case 'AGGRO':
@@ -392,13 +392,14 @@ class ChaseManager {
   setQPolicy(table) { this.qPolicy = table ? new QPolicy(table) : null; } // adds the 'LEARNED' tactic
 
   // FR-20: the difficulty is really used now.
-  // gameMode: 'DISTANCE' | 'ENDLESS' | 'SUPPLY_RUN'
+  // gameMode: 'SAFEHOUSE' | 'ENDLESS' | 'SUPPLY_RUN' ('DISTANCE' remains a legacy alias)
   // opts (supply run, optional): { supplyCount, checkpoints, warehouse }
-  start(difficulty = 'MEDIUM', gameMode = 'DISTANCE', opts = {}) {
-    if (!GAME_MODES.includes(gameMode)) throw new Error(`Unknown game mode: ${gameMode}`);
-    const cfg = gameMode === 'ENDLESS' ? ENDLESS_CONFIG : DIFFICULTY[difficulty];   // endless: no difficulty
+  start(difficulty = 'MEDIUM', gameMode = 'SAFEHOUSE', opts = {}) {
+    const selectedMode = LEGACY_GAME_MODES[gameMode] || gameMode;
+    if (!GAME_MODES.includes(selectedMode)) throw new Error(`Unknown game mode: ${gameMode}`);
+    const cfg = selectedMode === 'ENDLESS' ? ENDLESS_CONFIG : DIFFICULTY[difficulty];   // endless: no difficulty
     if (!cfg) throw new Error(`Unknown difficulty: ${difficulty}`);
-    this.difficulty = gameMode === 'ENDLESS' ? null : difficulty; this.cfg = cfg;
+    this.difficulty = selectedMode === 'ENDLESS' ? null : difficulty; this.cfg = cfg;
     this.zombies = []; this.nextId = 1; this.spawnCount = 0;
     this.lives = SAFE.LIVES; this.over = false; this.won = false; this.distanceM = 0; this.lastMovedM = 0;
     this.activeS = 0; this.graceLeftS = 0;
@@ -408,14 +409,14 @@ class ChaseManager {
     this.runRecorded = false;
     this.sectorBag = []; this.lastSector = -1;
     this.path = null; this.jump = null;
-    this.gameMode = gameMode;
+    this.gameMode = selectedMode;
     this.safehouseTarget = null;
     const maxSupplies = SUPPLY_COUNT_MAX[difficulty];
     const requestedSupplies = opts.supplyCount == null ? maxSupplies : Number(opts.supplyCount);
-    if (gameMode === 'SUPPLY_RUN' && (!Number.isInteger(requestedSupplies) || requestedSupplies < 1)) {
+    if (selectedMode === 'SUPPLY_RUN' && (!Number.isInteger(requestedSupplies) || requestedSupplies < 1)) {
       throw new Error('Supply count must be a positive whole number');
     }
-    this.supplyCount = gameMode === 'SUPPLY_RUN' ? Math.min(requestedSupplies, maxSupplies) : 0;
+    this.supplyCount = selectedMode === 'SUPPLY_RUN' ? Math.min(requestedSupplies, maxSupplies) : 0;
     this.checkpoints = opts.checkpoints
       ? opts.checkpoints.slice(0, this.supplyCount).map((c, i) => ({ lat: c.lat, lon: c.lon, name: c.name || `Supply ${i + 1}`, collected: false }))
       : null; // null = generated around the runner at the first fix
@@ -547,7 +548,7 @@ class ChaseManager {
     }
     this.zombies = this.zombies.filter((z) => z.distTo(pl) <= SAFE.FAR_DESPAWN_M);
 
-    if (!grace) this._spawnIfNeeded(emit);
+    if (!grace && !hold) this._spawnIfNeeded(emit);
 
     const catchR = this.catchRadiusM();
     const ctx = {
@@ -595,15 +596,17 @@ class ChaseManager {
     return Math.min(SAFE.PICKUP_MAX_M, Math.max(SAFE.PICKUP_MIN_M, SAFE.CATCH_ACCURACY_FACTOR * this.player.accuracyM));
   }
 
-  // Supply run: take all supplies (any order) -> warehouse is revealed -> reach it to win.
+  // Supply run: take all supplies (any order) -> safehouse is revealed -> reach it to win.
   _supplyProgress(emit) {
     const pl = this.player;
-    if (!this.checkpoints) { // place checkpoints evenly around the start at the selected difficulty's distance
-      const offset = this.rng() * 360;
+    if (!this.checkpoints) {
+      const minDistance = Math.min(100, this.cfg.supplyDistanceM);
+      const distanceRange = this.cfg.supplyDistanceM - minDistance;
       this.checkpoints = [];
       for (let i = 0; i < this.supplyCount; i++) {
-        const bearing = norm360(offset + i * (360 / this.supplyCount) + (this.rng() - 0.5) * 40);
-        const p = destination(pl.lat, pl.lon, bearing, this.cfg.supplyDistanceM);
+        const bearing = this.rng() * 360;
+        const distance = minDistance + Math.sqrt(this.rng()) * distanceRange;
+        const p = destination(pl.lat, pl.lon, bearing, distance);
         this.checkpoints.push({ lat: p.lat, lon: p.lon, name: `Supply ${i + 1}`, collected: false });
       }
       emit('checkpoints-ready', { count: this.checkpoints.length });
@@ -617,9 +620,8 @@ class ChaseManager {
         }
       }
       if (this.suppliesCollected >= this.checkpoints.length) {
-        if (!this.warehouse) { // random spot, away from where the last supply was taken
-          const dist = SAFE.WAREHOUSE_MIN_M + this.rng() * (SAFE.WAREHOUSE_MAX_M - SAFE.WAREHOUSE_MIN_M);
-          this.warehouse = destination(pl.lat, pl.lon, this.rng() * 360, dist);
+        if (!this.warehouse) {
+          this.warehouse = destination(pl.lat, pl.lon, this.rng() * 360, SAFE.SUPPLY_SAFEHOUSE_DISTANCE_M);
         }
         this.warehouseRevealed = true;
         emit('warehouse-revealed', { lat: this.warehouse.lat, lon: this.warehouse.lon });
@@ -632,9 +634,9 @@ class ChaseManager {
   // The destination the UI should point the runner at.
   _target() {
     if (!this.player) return null;
-    if (this.gameMode === 'DISTANCE') return this.safehouseTarget && { name: 'Safehouse', ...this.safehouseTarget };
+    if (this.gameMode === 'SAFEHOUSE') return this.safehouseTarget && { name: 'Safehouse', ...this.safehouseTarget };
     if (this.gameMode !== 'SUPPLY_RUN') return null;
-    if (this.warehouseRevealed) return { name: 'Warehouse', lat: this.warehouse.lat, lon: this.warehouse.lon };
+    if (this.warehouseRevealed) return { name: 'Safehouse', lat: this.warehouse.lat, lon: this.warehouse.lon };
     let best = null, bd = Infinity;
     for (const c of this.checkpoints || []) {
       const d = distanceM(this.player.lat, this.player.lon, c.lat, c.lon);
@@ -647,7 +649,7 @@ class ChaseManager {
     if (!this.cfg) return null;
     const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     if (this.gameMode === 'ENDLESS') return `Endless - survived ${mmss(this.activeS)} | ${Math.round(this.distanceM)} m`;
-    if (this.gameMode === 'DISTANCE') {
+    if (this.gameMode === 'SAFEHOUSE') {
       const remaining = this.safehouseTarget
         ? Math.round(distanceM(this.player.lat, this.player.lon, this.safehouseTarget.lat, this.safehouseTarget.lon))
         : this.cfg.goalM;
@@ -655,7 +657,7 @@ class ChaseManager {
     }
     if (this.gameMode === 'SUPPLY_RUN') {
       const total = this.checkpoints ? this.checkpoints.length : this.supplyCount;
-      return this.warehouseRevealed ? 'All supplies taken: reach the warehouse!' : `Collect supplies: ${this.suppliesCollected}/${total}`;
+      return this.warehouseRevealed ? 'All supplies taken: reach the safehouse!' : `Collect supplies: ${this.suppliesCollected}/${total}`;
     }
     return `Reach safehouse: ${this.cfg.goalM} m`;
   }
@@ -716,6 +718,15 @@ class ChaseManager {
   _snapshot(events) {
     const pl = this.player;
     const target = this._target();
+    const metricsFor = (location) => {
+      if (!pl) return {};
+      const bearing = bearingDeg(pl.lat, pl.lon, location.lat, location.lon);
+      return {
+        distM: distanceM(pl.lat, pl.lon, location.lat, location.lon),
+        bearingDeg: bearing,
+        relativeBearingDeg: pl.heading === null ? null : angleDiff(bearing, pl.heading),
+      };
+    };
     const targetBearing = target && pl
       ? bearingDeg(pl.lat, pl.lon, target.lat, target.lon)
       : null;
@@ -731,16 +742,21 @@ class ChaseManager {
       objective: this._objective(),
       player: pl ? { lat: pl.lat, lon: pl.lon, heading: pl.heading } : null,
       survivedS: this.activeS,
-      supplies: this.checkpoints ? this.checkpoints.map((c) => ({ ...c })) : null,
-      warehouse: this.warehouseRevealed ? this.warehouse : null,
+      supplies: this.checkpoints
+        ? this.checkpoints.map((c) => ({ ...c, ...metricsFor(c) }))
+        : null,
+      warehouse: this.warehouseRevealed
+        ? { name: 'Safehouse', lat: this.warehouse.lat, lon: this.warehouse.lon, collected: this.won, ...metricsFor(this.warehouse) }
+        : null,
       target: target && pl
-        ? { name: target.name, lat: target.lat, lon: target.lon, distM: targetDistance, bearingDeg: targetBearing }
+        ? { name: target.name, lat: target.lat, lon: target.lon, distM: targetDistance, bearingDeg: targetBearing,
+            relativeBearingDeg: pl.heading === null ? null : angleDiff(targetBearing, pl.heading) }
         : null,
       navigation: target && pl
         ? {
             name: target.name,
             kind: this.gameMode === 'SUPPLY_RUN'
-              ? (this.warehouseRevealed ? 'warehouse' : 'supply')
+              ? (this.warehouseRevealed ? 'safehouse' : 'supply')
               : 'safehouse',
             lat: target.lat,
             lon: target.lon,

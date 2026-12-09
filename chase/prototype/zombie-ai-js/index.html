@@ -121,7 +121,7 @@
   <pre id="out">Pick a mode and difficulty, then press Start.</pre>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="zombiesnew-gamemode.js"></script>
+  <script src="runz-chase-engine.js"></script>
   <script>
     const saved = JSON.parse(localStorage.getItem('runz.model') || 'null');   // predictor + tactic bandit from earlier runs
     const chase = new ChaseManager({ model: saved });
@@ -416,6 +416,12 @@
       if (s.mode === 'GPS_WEAK') text += '\nGPS accuracy is worse than 40 m (normal on a laptop). Use the simulated runner here, or test real GPS on a phone.\n';
       text += 'Tactics (catch rate, chases): ' + s.tactics.map(t => `${t.tactic} ${(t.catchRate * 100).toFixed(0)}% (${t.tries})`).join(' | ') + '\n';
       if (s.target) text += `Go to: ${s.target.name} - ${s.target.distM.toFixed(0)} m ${compass(s.target.bearingDeg)}\n`;
+      if (s.gameMode === 'SUPPLY_RUN' && s.supplies) {
+        text += `\nSupplies (${s.supplies.filter(supply => supply.collected).length}/${s.supplies.length} collected):\n` +
+          s.supplies.map(supply =>
+            `${supply.collected ? '[x]' : '[ ]'} ${supply.name} - ${supply.distM.toFixed(0)} m away`
+          ).join('\n') + '\n';
+      }
       text += '\n' + s.zombies.map(z =>
         `#${z.id} ${z.state}${z.state === 'AGGRO' ? ' [' + z.tactic + ']' : ''} ${z.distM.toFixed(0)} m, ${z.speedKmH.toFixed(1)} km/h\n   ${z.why}`).join('\n');
       if (s.events.length) text += '\n\nEvents: ' + s.events.map(e => e.type).join(', ');

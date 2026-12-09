@@ -1,11 +1,11 @@
 'use strict';
 // Run:  node test-modes.js
-const { ChaseManager, PathPredictor, destination, bearingDeg, distanceM, DIFFICULTY, SAFE } = require('./zombiesnew-gamemode');
+const { ChaseManager, PathPredictor, destination, bearingDeg, distanceM, DIFFICULTY, SAFE } = require('./runz-chase-engine');
 const assert = require('assert');
 const mb = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 for (const [level, distance] of Object.entries({ EASY: 1000, MEDIUM: 2000, HARD: 5000 })) {
-  const defaultRun = new ChaseManager();
+  const defaultRun = new ChaseManager({ rng: mb(distance) });
   defaultRun.start(level, 'SUPPLY_RUN');
   const defaultSnap = defaultRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
   assert.strictEqual(defaultSnap.supplies.length, 5, `${level} default supply count`);
@@ -19,14 +19,12 @@ for (const [level, distance] of Object.entries({ EASY: 1000, MEDIUM: 2000, HARD:
     `${level} zombie snapshots include movement segments for the elapsed update`);
   assert(motionSnap.zombies.every(z => z.motion.to.lat === z.lat && z.motion.to.lon === z.lon),
     `${level} movement segments end at each zombie's current position`);
-  let routeDistance = 0;
-  let previousSupplyPoint = { lat: 51.4416, lon: 5.4697 };
+  const supplyBearings = new Set();
   for (const supply of defaultSnap.supplies) {
-    const legDistance = distanceM(previousSupplyPoint.lat, previousSupplyPoint.lon, supply.lat, supply.lon);
-    assert(Math.abs(legDistance - distance / defaultSnap.supplies.length) < 0.1,
-      `${level} supply route divides its total distance across the supplies`);
-    routeDistance += legDistance;
-    previousSupplyPoint = supply;
+    const radius = distanceM(51.4416, 5.4697, supply.lat, supply.lon);
+    assert(radius >= 100 && radius <= distance,
+      `${level} supplies are independently placed within the randomized radius around the player`);
+    supplyBearings.add(Math.round(bearingDeg(51.4416, 5.4697, supply.lat, supply.lon)));
     assert.strictEqual(typeof supply.name, 'string', `${level} supplies include names`);
     assert.strictEqual(supply.collected, false, `${level} supplies include collection state`);
     assert(supply.distM >= 0, `${level} supplies include runner distance`);
@@ -34,7 +32,7 @@ for (const [level, distance] of Object.entries({ EASY: 1000, MEDIUM: 2000, HARD:
       `${level} supplies include compass bearing`);
     assert.strictEqual(supply.relativeBearingDeg, null, `${level} supply relative bearing is null without a heading`);
   }
-  assert(Math.abs(routeDistance - distance) < 0.1, `${level} total supply route distance matches its difficulty`);
+  assert(supplyBearings.size > 1, `${level} supplies are randomized around the player, not placed on one route`);
 
   const safehouseRun = new ChaseManager();
   safehouseRun.start(level);
@@ -43,16 +41,14 @@ for (const [level, distance] of Object.entries({ EASY: 1000, MEDIUM: 2000, HARD:
   assert(Math.abs(safehouseSnap.target.distM - distance) < 0.1,
     `${level} safehouse is placed ${distance} m from the start`);
 
-  const chosenRun = new ChaseManager();
+  const chosenRun = new ChaseManager({ rng: mb(distance + 1) });
   chosenRun.start(level, 'SUPPLY_RUN', { supplyCount: 2 });
   const chosenSnap = chosenRun.update({ lat: 51.4416, lon: 5.4697, t: 0, accuracyM: 8, speedKmH: 0 });
   assert.strictEqual(chosenSnap.supplies.length, 2, `${level} player-selected supply count`);
-  const chosenRouteDistance = chosenSnap.supplies.reduce((total, supply, i) => {
-    const previous = i === 0 ? { lat: 51.4416, lon: 5.4697 } : chosenSnap.supplies[i - 1];
-    return total + distanceM(previous.lat, previous.lon, supply.lat, supply.lon);
-  }, 0);
-  assert(Math.abs(chosenRouteDistance - distance) < 0.1,
-    `${level} selected supply count preserves the total supply route distance`);
+  assert(chosenSnap.supplies.every(supply => {
+    const radius = distanceM(51.4416, 5.4697, supply.lat, supply.lon);
+    return radius >= 100 && radius <= distance;
+  }), `${level} selected supplies are all placed around the player`);
 }
 
 const cappedRun = new ChaseManager();
@@ -64,7 +60,7 @@ const origin = { lat: 51.4416, lon: 5.4697 };
 const closeCatchRun = new ChaseManager({ tactics: ['DIRECT'] });
 closeCatchRun.start('MEDIUM');
 closeCatchRun.update({ ...origin, t: 0, accuracyM: 8, speedKmH: 0 });
-assert.strictEqual(closeCatchRun.catchRadiusM(), 1, 'catch radius is fixed at one meter');
+assert.strictEqual(closeCatchRun.catchRadiusM(), 20, 'catch radius starts at 20 meters');
 const twentyMetersAway = destination(origin.lat, origin.lon, 0, 20);
 for (const zombie of closeCatchRun.zombies) {
   zombie.lat = twentyMetersAway.lat;
